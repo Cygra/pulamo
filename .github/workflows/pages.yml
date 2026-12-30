@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     name: 検証とビルド
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
@@ -36,7 +36,7 @@ jobs:
   deploy:
     name: 展示を公開
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
