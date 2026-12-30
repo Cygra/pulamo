@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Honda CX500 ターボ ｜ pulamo プラモデル図鑑</title>
+    <meta
+      name="description"
+      content="タミヤ 1/12 Honda CX500 ターボを3Dで鑑賞。パーツの塗装から組み立てまで、説明書に沿った全16工程を追体験できます。"
+    />
+    <meta name="theme-color" content="#f2f3f3" />
+    <link rel="icon" href="/p.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <button class="logo" data-mode="show" aria-label="pulamo ホーム"><img src="/p.svg" alt="" />pulamo</button>
+      <nav aria-label="ビューの切り替え">
+        <button data-mode="show" aria-current="page"><i data-icon="cube"></i>完成モデル</button>
+        <button data-mode="build"><i data-icon="layers"></i>組み立て</button>
+        <button data-mode="info"><i data-icon="book"></i>キット情報</button>
+      </nav>
+      <div class="actions">
+        <button id="parts"><i data-icon="grid"></i>パーツ一覧</button>
+        <a
+          class="github"
+          href="https://github.com/Cygra/pulamo"
+          target="_blank"
+          rel="noopener"
+          aria-label="GitHub でソースを見る"
+          title="GitHub"
+          ><i data-icon="github"></i
+        ></a>
+      </div>
+    </header>
+    <main id="exhibit">
+      <section class="stage" aria-label="3Dモデル">
+        <canvas
+          id="view"
+          aria-label="Honda CX500 ターボの3Dモデル。ドラッグで回転、スクロールで拡大縮小、パーツを選ぶと詳細を表示します。"
+        ></canvas>
+        <div id="loading"><span></span>モデルを準備中</div>
+        <div class="identity">
+          <div class="brand">HONDA</div>
+          <h1>CX500 <em>TURBO</em></h1>
+          <div class="series">タミヤ <b></b> 1/12 オートバイシリーズ No.16</div>
+        </div>
+        <div id="assembly" hidden>
+          <div class="brand"></div>
+          <h2></h2>
+          <p></p>
+          <button id="step-parts"><i data-icon="grid"></i><span></span><i data-icon="right"></i></button>
+        </div>
+        <div id="tools">
+          <button id="expand" title="全画面表示" aria-label="全画面表示"><i data-icon="expand"></i></button>
+          <div class="zoom">
+            <button id="plus" title="拡大" aria-label="拡大"><i data-icon="plus"></i></button>
+            <button id="minus" title="縮小" aria-label="縮小"><i data-icon="minus"></i></button>
+            <button id="reset" title="視点を戻す" aria-label="視点を戻す"><i data-icon="reset"></i></button>
+          </div>
+        </div>
+        <div id="hint" hidden></div>
+        <div id="inspect" hidden>
+          <button id="back"><i data-icon="left"></i>全体に戻る</button>
+          <div id="part-text"></div>
+          <button id="origin">工程を見る<i data-icon="right"></i></button>
+        </div>
+        <div class="status">
+          <button id="spin" role="switch" aria-checked="true"><i data-icon="orbit"></i>自動回転<span></span></button>
+          <div id="phases" hidden>
+            <button><i data-icon="grid"></i>パーツ</button>
+            <button><i data-icon="paint"></i>塗装</button>
+            <button><i data-icon="layers"></i>組み立て</button>
+          </div>
+          <div class="guide">
+            <i data-icon="drag"></i>ドラッグで回転<span></span><i data-icon="mouse"></i>スクロールで拡大・縮小
+          </div>
+        </div>
+      </section>
+      <section class="dock" aria-label="組み立ての進行">
+        <div class="transport">
+          <button id="prev" title="前の工程" aria-label="前の工程"><i data-icon="prev"></i></button>
+          <button id="play" title="最初から組み立てを再生" aria-label="最初から組み立てを再生">
+            <i data-icon="play"></i>
+          </button>
+          <button id="next" title="次の工程" aria-label="次の工程"><i data-icon="next"></i></button>
+        </div>
+        <div class="progress">
+          <div class="progress-title">
+            <div>
+              <strong id="counter">STEP 16 <span>/ 16</span></strong
+              ><b></b><span id="caption" aria-live="polite">組み立て完了</span>
+            </div>
+            <button id="contents"><i data-icon="list"></i>工程一覧</button>
+          </div>
+          <div class="track">
+            <div id="rail"></div>
+            <div id="stops"></div>
+            <input id="slider" type="range" min="1" max="16" step="1" value="16" aria-label="組み立て工程" />
+          </div>
+        </div>
+        <button class="preview" data-mode="info" title="キット情報を表示" aria-label="パッケージとキット情報を表示">
+          <span class="carton"><img src="/package.jpg" alt="タミヤのパッケージ" /></span>
+          <i data-icon="arrow"></i>
+        </button>
+      </section>
+    </main>
+    <article id="kit" hidden>
+      <div class="intro">
+        <div>
+          <div class="brand">HONDA</div>
+          <h1>CX500 <em>TURBO</em></h1>
+          <h2>ホンダ CX500 ターボ</h2>
+          <p>
+            カウルの奥に収まる水冷 V 型 2 気筒と、左右の黒いマフラーに走る「TURBO」の文字。1980
+            年のケルンショーで注目を集めたホンダのツアラーを、タミヤが 1/12 スケールで模型化しました。
+          </p>
+          <dl>
+            <dt>メーカー</dt>
+            <dd>タミヤ</dd>
+            <dt>シリーズ</dt>
+            <dd>1/12 オートバイシリーズ No.16</dd>
+            <dt>製品番号</dt>
+            <dd>ITEM 14016</dd>
+            <dt>組み立て</dt>
+            <dd>全 16 工程・<span id="kitCount">102</span> パーツ</dd>
+          </dl>
+          <button class="cta" data-mode="build"><i data-icon="play"></i>組み立てを見る</button>
+        </div>
+        <figure>
+          <button id="boxart" aria-label="箱絵を拡大">
+            <span class="carton"><img src="/package.jpg" alt="タミヤ Honda CX500 ターボの箱絵" /></span
+            ><i data-icon="expand"></i>
+          </button>
+          <figcaption>パッケージ　／　タミヤ 1/12 Honda CX500 ターボ</figcaption>
+        </figure>
+      </div>
+      <div class="story">
+        <section>
+          <h3>小さなターボに込めた技術</h3>
+          <p>
+            排気の力でタービンを回し、圧縮した空気をシリンダーに送り込むターボチャージャー。ホンダは GL500 の 80 度 V
+            型エンジンをベースに、専用の小型ターボと電子制御燃料噴射装置 C.F.I.
+            を組み合わせました。説明書に記された最高出力は 78
+            馬力。大きなカウリングには、風とターボの熱からライダーを守る役割もあります。
+          </p>
+        </section>
+        <section>
+          <h3>模型の見どころ</h3>
+          <p>
+            まず第 2 工程で、シリンダーヘッドとターボを結ぶ配管を確かめてみてください。第 6
+            工程では、後輪へ動力を伝えるシャフトとプロリンク式のリヤサスペンションが現れます。パールホワイトの外装に赤と黒のラインが入ると、横から張り出すシリンダーの輪郭が一層際立ちます。
+          </p>
+        </section>
+      </div>
+      <footer>
+        タミヤの組立説明書（1〜7 ページ）と箱絵をもとに制作した非公式の 3D
+        展示です。寸法や内部構造、色、マークの一部は推定です。部品数は左右の同一番号、番号のないカウル、タイヤ、ビス、配管を個別に数えています。CW
+        は別体カウル、TF・TR はタイヤ、S はビス、V はビニールパイプを示す本サイト独自の整理記号です。<br />製品名・商標・パッケージの権利は各権利者に帰属します。
+      </footer>
+    </article>
+    <dialog id="drawer" aria-labelledby="drawer-title">
+      <div class="head">
+        <h2 id="drawer-title">パーツ一覧</h2>
+        <button class="close" aria-label="閉じる"><i data-icon="close"></i></button>
+      </div>
+      <div id="search">
+        <input type="search" placeholder="パーツ名・番号で検索" aria-label="パーツ名・番号で検索" /><select
+          aria-label="工程で絞り込む"
+        ></select>
+      </div>
+      <div id="list"></div>
+    </dialog>
+    <dialog id="image">
+      <button class="close" aria-label="閉じる"><i data-icon="close"></i></button
+      ><img src="/package.jpg" alt="タミヤのパッケージ写真" />
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
