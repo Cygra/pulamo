@@ -151,7 +151,7 @@ function separable(a, b, rest, origin, identity) {
   return exits.some(({ end }) => !sweep(a, b, rest, end, origin, identity))
 }
 
-export function audit(parts, steps = Array.from({ length: 16 }, (_, i) => i + 1)) {
+export function audit(parts, steps = Array.from({ length: 16 }, (_, i) => i + 1), assembly = { visibleAt, plan }) {
   const trees = new Map(parts.map((p) => [p, geometry(p)]))
   const collisions = []
   const unseparated = []
@@ -172,10 +172,11 @@ export function audit(parts, steps = Array.from({ length: 16 }, (_, i) => i + 1)
       else if (!separable(a, b, rest, origin, identity)) unseparated.push(p.name + ' / ' + q.name)
     }
   for (const n of steps) {
-    const visible = parts.filter((p) => visibleAt(p.userData, n))
-    const moves = plan(parts, n)
+    const visible = parts.filter((p) => assembly.visibleAt(p.userData, n))
+    const moves = assembly.plan(parts, n)
     const poses = new Map(visible.map((p) => [p, identity]))
-    for (const move of moves) {
+    // 工程内で部組みしてから運ぶ場合は、最初の区間の始点を優先する。
+    for (const move of [...moves].reverse()) {
       const inv = matrix(move.points[0], move.pivot).invert()
       for (const p of move.parts) poses.set(p, inv)
     }

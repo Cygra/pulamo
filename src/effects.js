@@ -94,11 +94,11 @@ function headlightBeam(origin) {
 }
 
 // 左右の噴出口から出る粒子をまとめて描画する。中心は車体座標、煙の面だけがカメラを向く。
-function exhaustSmoke() {
+function exhaustSmoke(truck) {
   const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1))
   geometry.instanceCount = 80
-  const axis = new T.Vector3(Math.cos(muffler.angle), Math.sin(muffler.angle), 0)
-  const outlets = sides.map((s) => vec(muffler.origin(s)).addScaledVector(axis, muffler.end))
+  const axis = truck ? new T.Vector3(0, 1, 0) : new T.Vector3(Math.cos(muffler.angle), Math.sin(muffler.angle), 0)
+  const outlets = truck ? truck.outlets : sides.map((s) => vec(muffler.origin(s)).addScaledVector(axis, muffler.end))
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -153,40 +153,47 @@ function exhaustSmoke() {
   return smoke
 }
 
+function bikeLights(parts, group, texture) {
+  const lights = {}
+  const lenses = (code, ...finishes) =>
+    parts
+      .find((p) => p.userData.code === code)
+      .children.map((mesh) => mesh.material)
+      .filter((m) => !finishes.length || finishes.some((key) => m.color.getHex() === palette[key][1]))
+  const headlight = face(539, 0, 3.8)
+  lights.beam = headlightBeam(headlight)
+  group.add(lights.beam)
+  lights.head = lamp(group, texture, headlight, [-1, 0, 0], 298, 0xffe3a1, [
+    ...lenses('F6'),
+    ...lenses('E12', 'mirror', 'silver'),
+  ])
+  lights.rear = lamp(group, texture, [602, 430, 0], [1, 0, 0], 186, 0xff1005, lenses('F7'))
+  lights.indicators = sides.map((s) => {
+    const front = lamp(
+      group,
+      texture,
+      [-338, 589, s * 157],
+      [-0.58, 0.1, s],
+      106,
+      0xff9305,
+      lenses(s > 0 ? 'F3' : 'F1', 'amber')
+    )
+    const rear = lamp(group, texture, [576, 389, s * 123], [1, 0, 0.2 * s], 96, 0xff9305, lenses(s > 0 ? 'F5' : 'F4'))
+    return (on) => {
+      front(on ? 2.1 : 0)
+      rear(on ? 2.1 : 0)
+    }
+  })
+  return lights
+}
+
 export class VehicleEffects {
-  constructor(stage, parts) {
+  constructor(stage, parts, truck) {
     const group = new T.Group()
     const texture = glowTexture()
-    const lenses = (code, ...finishes) =>
-      parts
-        .find((p) => p.userData.code === code)
-        .children.map((mesh) => mesh.material)
-        .filter((m) => !finishes.length || finishes.some((key) => m.color.getHex() === palette[key][1]))
-    const headlight = face(539, 0, 3.8)
-    this.beam = headlightBeam(headlight)
-    group.add(this.beam)
-    this.head = lamp(group, texture, headlight, [-1, 0, 0], 298, 0xffe3a1, [
-      ...lenses('F6'),
-      ...lenses('E12', 'mirror', 'silver'),
-    ])
-    this.rear = lamp(group, texture, [602, 430, 0], [1, 0, 0], 186, 0xff1005, lenses('F7'))
-    this.indicators = sides.map((s) => {
-      const front = lamp(
-        group,
-        texture,
-        [-338, 589, s * 157],
-        [-0.58, 0.1, s],
-        106,
-        0xff9305,
-        lenses(s > 0 ? 'F3' : 'F1', 'amber')
-      )
-      const rear = lamp(group, texture, [576, 389, s * 123], [1, 0, 0.2 * s], 96, 0xff9305, lenses(s > 0 ? 'F5' : 'F4'))
-      return (on) => {
-        front(on ? 2.1 : 0)
-        rear(on ? 2.1 : 0)
-      }
-    })
-    this.smoke = exhaustSmoke()
+    if (truck) Object.assign(this, truck.lights(parts, group, texture, lamp, headlightBeam))
+    else Object.assign(this, bikeLights(parts, group, texture))
+    this.smoke = exhaustSmoke(truck)
     group.add(this.smoke)
     stage.add(group)
     this.switches = { headlight: false, tail: false, brake: false, smoke: false }

@@ -14,7 +14,13 @@
   </head>
   <body>
     <header>
-      <button class="logo" data-mode="show" aria-label="pulamo ホーム"><img src="/p.svg" alt="" />pulamo</button>
+      <div class="catalog">
+        <button class="logo" data-mode="show" aria-label="pulamo ホーム"><img src="/p.svg" alt="" />pulamo</button>
+        <select id="models" aria-label="モデルを選ぶ">
+          <option value="cx500">01　CX500</option>
+          <option value="06837">02　虎鐵</option>
+        </select>
+      </div>
       <nav aria-label="ビューの切り替え">
         <button data-mode="show" aria-current="page"><i data-icon="cube"></i>完成モデル</button>
         <button data-mode="build"><i data-icon="layers"></i>組み立て</button>
@@ -80,11 +86,12 @@
           </div>
           <div id="phases" hidden>
             <button><i data-icon="grid"></i>パーツ</button>
-            <button><i data-icon="paint"></i>塗装</button>
+            <button><i data-icon="paint"></i><span id="finish-label">塗装</span></button>
             <button><i data-icon="layers"></i>組み立て</button>
           </div>
           <div class="guide">
-            <i data-icon="drag"></i>ドラッグで回転<span></span><i data-icon="pan"></i>右ドラッグで移動<span></span><i data-icon="mouse"></i>スクロールで拡大・縮小
+            <i data-icon="drag"></i>ドラッグで回転<span></span><i data-icon="pan"></i>右ドラッグで移動<span></span
+            ><i data-icon="mouse"></i>スクロールで拡大・縮小
           </div>
         </div>
       </section>

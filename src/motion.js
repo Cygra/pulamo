@@ -291,6 +291,7 @@ export function interpolate(a, b, f) {
 }
 export function applyPlan(moves, progress) {
   const m = new Matrix4()
+  const placed = new Set()
   const time = progress * (moves.at(-1).start + moves.at(-1).seconds)
   for (const { parts, pivot, points, start, seconds, lengths } of moves) {
     const t = Math.min(1, Math.max(0, (time - start) / seconds))
@@ -299,7 +300,11 @@ export function applyPlan(moves, progress) {
     while (j < points.length - 2 && distance > lengths[j + 1]) j++
     const portion = (distance - lengths[j]) / (lengths[j + 1] - lengths[j])
     matrix(interpolate(points[j], points[j + 1], portion), pivot, m)
-    for (const p of parts) m.decompose(p.position, p.quaternion, p.scale)
+    for (const p of parts) {
+      if (t === 0 && placed.has(p)) continue
+      m.decompose(p.position, p.quaternion, p.scale)
+      placed.add(p)
+    }
   }
 }
 export const duration = (number) =>

@@ -1,5 +1,9 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { kotetsu, inputs, visibleAt as truckVisibleAt, plan as truckPlan } from './kotetsu/index.js'
+import { machining } from './kotetsu/cuts.js'
+import { truckEffects } from './kotetsu/lights.js'
+import { wheelX } from './kotetsu/parts.js'
 import { motorcycle } from './model/index.js'
 import { VehicleEffects } from './effects.js'
 import { visibleAt } from './steps.js'
@@ -68,7 +72,7 @@ function contact(x, y, z, a, b, opacity, hardness = 1) {
 }
 
 export class Studio {
-  constructor(canvas) {
+  constructor(canvas, truck = false) {
     this.canvas = canvas
     const renderer = (this.renderer = new T.WebGLRenderer({
       canvas,
@@ -113,23 +117,31 @@ export class Studio {
       this.effects.smoke.material.uniforms.lighting.value = level
     }
     this.stage = new T.Group()
-    this.bike = motorcycle()
-    this.parts = this.bike.children
+    this.truck = truck
+    this.scale = truck ? 3.25 : 1
+    this.visibleAt = truck ? truckVisibleAt : visibleAt
+    const vehicle = truck ? kotetsu() : motorcycle()
+    vehicle.scale.setScalar(this.scale)
+    this.parts = vehicle.children
       .slice()
       .sort((a, b) => a.userData.step - b.userData.step || a.name.localeCompare(b.name, 'ja', { numeric: true }))
-    this.plans = Array.from({ length: 16 }, (_, i) => plan(this.parts, i + 1))
+    this.plans = Array.from({ length: truck ? inputs.length : 16 }, (_, i) =>
+      (truck ? truckPlan : plan)(this.parts, i + 1)
+    )
     this.table = platform()
     this.table.add(contact(0, 0.6, 0, 1340, 492, 0.36, 1.1), contact(0, 1, 0, 1070, 318, 0.26, 1.6))
-    for (const [x, z] of [
-      [-414, 0],
-      [405, 0],
-      [109, 82],
-      [109, -82],
-    ]) {
+    for (const [x, z] of truck
+      ? wheelX.flatMap((x) => [-96, 96].map((z) => [x * this.scale, z]))
+      : [
+          [-414, 0],
+          [405, 0],
+          [109, 82],
+          [109, -82],
+        ]) {
       this.table.add(contact(x, 1, z, 262, 122, 0.58), contact(x, 1, z, 144, 74, 0.85))
     }
     this.shadow = contact(0, -54, 0, 1680, 1680, 0.6, 7)
-    this.stage.add(this.bike, this.table, this.shadow)
+    this.stage.add(vehicle, this.table, this.shadow)
     scene.add(this.stage)
     this.camera = new T.PerspectiveCamera(15, 1, 1, 14000)
     this.center = new T.Vector3(0, 304, 0)
@@ -139,7 +151,12 @@ export class Studio {
     this.pan = new T.Vector2()
     this.hits = new T.Raycaster()
     this.setupPaint()
-    this.effects = new VehicleEffects(this.stage, this.parts)
+    if (truck)
+      for (const part of this.parts) {
+        part.cut = machining(part)
+        if (part.cut) part.add(part.cut.stock)
+      }
+    this.effects = new VehicleEffects(this.stage, this.parts, truck ? truckEffects(this.scale) : null)
     this.setLighting(1)
     this.yaw = 0.59
     this.pitch = 0.167
@@ -188,12 +205,18 @@ export class Studio {
     // ランナーの写真に合わせ、A と別体カウルは白、B・C は黒、E はメッキ、F は透明。
     const colors = { A: palette.raw[1], B: 0x222328, C: 0x222328, D: 0xadb0b6, E: 0xe0e4e9, F: 0xbcd1dc }
     for (const p of this.parts) {
-      const { center, size, code } = p.userData
+      const { center, size, code, mould } = p.userData
       const uniforms = {
-        mould: { value: new T.Color(code === 'CW' ? colors.A : colors[code[0]] || 0x87858a) },
+        mould: { value: new T.Color(mould ? mould[0] : code === 'CW' ? colors.A : colors[code[0]] || 0x87858a) },
         mouldFinish: {
           value: new T.Vector3(
-            ...(code[0] === 'E' ? [0.92, 0.16, 1] : code[0] === 'F' ? [0.1, 0.14, 0.4] : [0, 0.45, 1])
+            ...(mould
+              ? mould.slice(1)
+              : code[0] === 'E'
+                ? [0.92, 0.16, 1]
+                : code[0] === 'F'
+                  ? [0.1, 0.14, 0.4]
+                  : [0, 0.45, 1])
           ),
         },
         paintLevel: { value: 2 },
@@ -203,9 +226,10 @@ export class Studio {
       p.paint = uniforms
       for (const mesh of p.children) {
         const material = (mesh.material = mesh.material.clone())
-        if (code[0] === 'F') material.transparent = true
+        if (mould ? mould[3] < 1 : code[0] === 'F') material.transparent = true
         material.onBeforeCompile = (shader) => {
           Object.assign(shader.uniforms, uniforms)
+          shader.uniforms.lacquer = { value: this.truck && material.name === palette.brown[0] ? 1 : 0 }
           shader.vertexShader =
             'varying float partY;\n' +
             shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npartY = position.y;')
@@ -216,12 +240,14 @@ uniform vec3 mouldFinish;
 uniform vec2 cutY;
 uniform float paintLevel;
 uniform float selectLevel;
+uniform float lacquer;
 ` +
             shader.fragmentShader
               .replace(
                 '#include <map_fragment>',
                 `#include <map_fragment>
   float f = smoothstep(-0.06,0.06,paintLevel - (0.5+(partY-cutY.x)/cutY.y));
+  if(lacquer>0.)f=smoothstep(-0.06,0.06,paintLevel*1.8-(0.5+(partY-cutY.x)/cutY.y));
   diffuseColor.rgb = mix(mould,diffuseColor.rgb,f);
   diffuseColor.a *= mix(mouldFinish.z,1.,f);
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(1.0,0.18,0.04),selectLevel*0.52);
@@ -232,6 +258,7 @@ uniform float selectLevel;
                 `#include <metalnessmap_fragment>
   metalnessFactor = mix(mouldFinish.x,metalnessFactor,f);
   roughnessFactor = mix(mouldFinish.y,roughnessFactor,f);
+  if(lacquer>0.)roughnessFactor=mix(0.52,roughnessFactor,smoothstep(0.51,1.,paintLevel));
   totalEmissiveRadiance += selectLevel*vec3(.62,.035,.005);
 `
               )
@@ -253,21 +280,35 @@ uniform float selectLevel;
     if (!finished && !solo) applyPlan(this.plans[number - 1], 1 - spread)
     for (const p of this.parts) {
       const data = p.userData
-      p.visible = solo ? p === solo : finished || visibleAt(data, number)
+      p.visible = solo ? p === solo : finished || this.visibleAt(data, number)
       if (!p.visible) continue
       const current = !solo && !finished && data.step === number
       p.paint.paintLevel.value = current && (data.paints.length || data.marks.length) ? paint : 2
+      if (this.truck) {
+        if (p.cut)
+          p.cut.stock.visible = !finished && !solo && (number < p.cut.cutAt || (number === p.cut.cutAt && paint < 0))
+        for (const mesh of p.children) {
+          if (!mesh.isMesh) continue
+          const { decalStep, tip } = mesh.material.userData
+          if (decalStep)
+            mesh.visible = !!solo || finished || number > decalStep || (number === decalStep && paint >= 0.94)
+          if (tip) mesh.position.x = current ? -35.5 * (1 - T.MathUtils.smoothstep(paint, 0, 0.35)) : 0
+        }
+      }
       p.updateMatrix()
       box.setFromCenterAndSize(data.center, data.size).applyMatrix4(p.matrix)
+      if (current && data.code === 'T-N1' && this.truck) box.min.x -= 35.5
       bounds.union(box)
     }
+    bounds.min.multiplyScalar(this.scale)
+    bounds.max.multiplyScalar(this.scale)
     const size = bounds.getSize(new T.Vector3())
     bounds.getCenter(this.center)
     this.offsetY = compact ? 0.025 : 0
     if (finished) {
-      this.center.set(0, 304, 0)
-      this.span = 1200
-      this.minWidth = compact ? 1510 : 1570
+      this.center.set(0, this.truck ? 173 : 304, 0)
+      this.span = this.truck ? 945 : 1200
+      this.minWidth = this.truck ? (compact ? 1450 : 1530) : compact ? 1510 : 1570
       this.offsetY = compact ? 0.02 : 0
     } else {
       const diameter = Math.hypot(size.x, size.z)
@@ -275,7 +316,7 @@ uniform float selectLevel;
       this.minWidth = diameter * 1.21
       if (compact) this.minWidth *= 0.94
       // 単体では、計器盤を上からのぞき込む向きでも全体が入るよう対角長を確保。
-      this.span = Math.max(40, this.span, solo ? size.length() * 1.06 : 0)
+      this.span = Math.max(this.truck ? 9 : 40, this.span, solo ? size.length() * 1.06 : 0)
       if (compact && solo) {
         this.offsetY = topInset / 2
         this.span /= 1 - topInset
@@ -285,10 +326,15 @@ uniform float selectLevel;
   pick(x, y) {
     const b = this.canvas.getBoundingClientRect()
     this.hits.setFromCamera({ x: (2 * (x - b.left)) / b.width - 1, y: 1 - (2 * (y - b.top)) / b.height }, this.camera)
-    return this.hits.intersectObjects(
-      this.parts.filter((p) => p.visible),
-      true
-    )[0]?.object.parent
+    const hit = this.hits
+      .intersectObjects(
+        this.parts.filter((p) => p.visible),
+        true
+      )
+      .find(({ object }) => object.visible && object.parent.visible)
+    let part = hit?.object
+    while (part && !part.userData.code) part = part.parent
+    return part
   }
   highlight(p) {
     if (this.selected) this.selected.paint.selectLevel.value = 0

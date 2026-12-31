@@ -1327,3 +1327,125 @@ body.focus .guide {
     height: calc(100% - 76px);
   }
 }
+
+.catalog {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.5vw, 26px);
+}
+#models {
+  border: 1px solid #d8d9da;
+  border-radius: 7px;
+  background-color: #fafafa;
+  padding: 8px;
+  color: var(--ink);
+  font: 700 13px var(--num);
+  cursor: pointer;
+}
+.kotetsu .carton {
+  aspect-ratio: 1000/615;
+}
+.kotetsu .carton img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+}
+.kotetsu h1 {
+  font-style: normal;
+  font-size: clamp(38px, 4vw, 78px);
+  letter-spacing: -0.045em;
+}
+.kotetsu h1 em {
+  font-size: 1.12em;
+}
+.kotetsu #list strong {
+  min-width: 66px;
+}
+.kotetsu footer a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (min-width: 851px) and (max-width: 1050px) {
+  .catalog {
+    gap: 9px;
+  }
+  #models {
+    padding: 6px 2px;
+    font-size: 12px;
+  }
+  nav {
+    left: 54%;
+    gap: 15px;
+  }
+}
+@media (max-width: 600px) {
+  .catalog {
+    gap: 8px;
+  }
+  #models {
+    font-size: 12px;
+    padding: 7px 2px;
+    max-width: 98px;
+  }
+  .actions {
+    gap: 10px;
+  }
+  .kotetsu h1 {
+    font-size: 35px;
+  }
+  .kotetsu #stops button:nth-child(even) {
+    font-size: 0;
+  }
+  .kotetsu #stops button:before {
+    width: 5px;
+    height: 5px;
+    left: 7.5px;
+  }
+  .kotetsu #stops button[aria-current]:before {
+    width: 7px;
+    height: 7px;
+    left: 6.5px;
+  }
+  .kotetsu #caption {
+    max-width: 39vw;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 389px) {
+  .github {
+    display: none;
+  }
+}
+
+#parts {
+  white-space: nowrap;
+}
+@media (max-width: 470px) {
+  .logo {
+    font-size: 24px;
+  }
+  .logo img {
+    width: 25px;
+  }
+  .actions {
+    gap: 9px;
+  }
+  #parts {
+    padding: 7px 7px;
+    gap: 5px;
+  }
+}
+@media (max-width: 364px) {
+  #parts svg {
+    display: none;
+  }
+  .catalog {
+    gap: 4px;
+  }
+  #models {
+    max-width: 82px;
+  }
+}

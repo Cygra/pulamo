@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { steps, visibleAt } from '../src/steps.js'
+import { steps as truckSteps } from '../src/kotetsu/guide.js'
 
 test('部組みと本体への取り付け順', () => {
   assert.equal(steps.length, 16)
@@ -23,7 +24,7 @@ test('部組みと本体への取り付け順', () => {
   assert.equal(visibleAt({ step: 12, code: 'CW' }, 13), false)
 })
 
-test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000 }, async (t) => {
+async function exhibit(t, query = '', deviceScaleFactor = 0.5) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
   await server.listen()
   t.after(() => server.close())
@@ -32,15 +33,20 @@ test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000
     args: ['--enable-unsafe-swiftshader'],
   })
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 0.5 })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + query)
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   await page.locator('#spin').evaluate((b) => b.click())
+  return { page, errors }
+}
+
+test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000 }, async (t) => {
+  const { page, errors } = await exhibit(t)
   await page.click('#reset')
   const data = await page.evaluate(async () => {
     const { motorcycle } = await import('/src/model/index.js')
@@ -137,5 +143,67 @@ test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000
   assert.ok(await page.locator('#image img').evaluate((i) => i.naturalWidth > 1000))
   await page.keyboard.press('Escape')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+  assert.deepEqual(errors, [])
+})
+
+test('虎鐵の工程・部品検索・連結から完成展示、モデル切替', { timeout: 150000 }, async (t) => {
+  const { page, errors } = await exhibit(t, '?kit=06837', 0.35)
+  assert.equal(await page.inputValue('#models'), '06837')
+  assert.equal(await page.textContent('#kitCount'), '288')
+  const click = (s) => page.locator(s).evaluate((b) => b.click())
+  await click('#parts')
+  assert.equal(await page.locator('#list button').count(), 288)
+  await page.fill('#search input', 'CAB')
+  assert.equal(await page.locator('#list button').count(), 1)
+  await click('#list button')
+  const info = await page.textContent('#part-text')
+  assert.match(info, /H47 \/ C41/)
+  assert.match(info, /H30 \/ C46/)
+  assert.match(info, /D44 D45 D46 D47/)
+  await click('#origin')
+  assert.equal(await page.inputValue('#slider'), '6')
+  const rows = await page.evaluate(() => {
+    const q = (s) => document.querySelector(s)
+    return [...document.querySelectorAll('#stops button')].map((b) => {
+      b.click()
+      const phases = [...document.querySelectorAll('#phases button')].map((btn) => {
+        btn.click()
+        return q('#phases [aria-current]').textContent
+      })
+      return { n: +q('#slider').value, title: q('#assembly h2').textContent, phases }
+    })
+  })
+  assert.deepEqual(
+    rows.map((r) => r.title),
+    truckSteps.map(([title]) => title)
+  )
+  rows.forEach(({ n, phases }, i) => {
+    assert.equal(n, i + 1)
+    assert.deepEqual(phases, [
+      'パーツ',
+      { 10: '塗装済み', 14: 'メッキ', 17: '加工', 20: '加工', 29: '塗装済み' }[n] || '塗装',
+      '組み立て',
+    ])
+  })
+  await click('#step-parts')
+  assert.equal(await page.locator('#list button').count(), 105)
+  await click('#drawer .close')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await click('#stops button:nth-child(29)')
+  await click('#play')
+  await page.waitForSelector('nav [data-mode=show][aria-current]', { timeout: 70000 })
+  await click('[data-effect=headlight]')
+  await page.waitForSelector('.stage.lights-on')
+  await click('nav [data-mode=info]')
+  assert.ok(await page.locator('#boxart img').evaluate((i) => i.naturalWidth > 900 && i.src.endsWith('kotetsu.jpg')))
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+  }
+  await page.selectOption('#models', 'cx500')
+  await page.waitForURL((url) => !url.searchParams.has('kit'))
+  await page.waitForSelector('#loading[hidden]', { state: 'attached' })
+  assert.equal(await page.locator('#stops button').count(), 16)
+  assert.equal(await page.textContent('#kitCount'), '104')
   assert.deepEqual(errors, [])
 })

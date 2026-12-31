@@ -1,34 +1,56 @@
-import { duration } from './motion.js'
+import { duration as bikeDuration } from './motion.js'
 import { Studio } from './studio.js'
 import { icon } from './icons.js'
-import { steps, two } from './steps.js'
+import { steps as bikeSteps, two } from './steps.js'
 import { palette } from './model/tools.js'
+import { steps as truckSteps, showKit } from './kotetsu/guide.js'
+import { paintRefs as truckRefs } from './kotetsu/parts.js'
+import { workingParts } from './kotetsu/index.js'
 
 const $ = (s) => document.querySelector(s)
 const $$ = (s) => Array.from(document.querySelectorAll(s))
+const truck = new URL(location.href).searchParams.get('kit') === '06837'
+const steps = truck ? truckSteps : bikeSteps
+const total = steps.length
+function duration(n) {
+  if (!truck) return bikeDuration(n)
+  const last = studio.plans[n - 1].at(-1)
+  return Math.max(1.8, last.start + last.seconds)
+}
+$('#models').value = truck ? '06837' : 'cx500'
+$('#models').onchange = (e) => {
+  const url = new URL(location.href)
+  if (e.target.value === 'cx500') url.searchParams.delete('kit')
+  else url.searchParams.set('kit', e.target.value)
+  location.assign(url.href)
+}
+if (truck) showKit()
 const canvas = $('#view'),
   stage = $('.stage'),
   drawer = $('#drawer'),
   slider = $('#slider'),
   hint = $('#hint')
 // 塗装色と、スライドマークとして印刷されている色を分ける。
-const paintRefs = new Map([
-  ['パールホワイト', 'TS-45'],
-  ['ブラック', 'X-1'],
-  ['ホワイト', 'X-2'],
-  ['ゴールド', 'TS-21'],
-  ['オレンジ', 'X-6'],
-  ['レッド', 'X-7'],
-  ['ガンメタル', 'X-10'],
-  ['クロームシルバー', 'X-11'],
-  ['セミグロスブラック', 'X-18'],
-  ['フラットブラック', 'XF-1'],
-  ['フラットアルミ', 'XF-16'],
-  ['メタリックグレイ', 'XF-56'],
-])
+slider.max = total
+const paintRefs = truck
+  ? truckRefs
+  : new Map([
+      ['パールホワイト', 'TS-45'],
+      ['ブラック', 'X-1'],
+      ['ホワイト', 'X-2'],
+      ['ゴールド', 'TS-21'],
+      ['オレンジ', 'X-6'],
+      ['レッド', 'X-7'],
+      ['ガンメタル', 'X-10'],
+      ['クロームシルバー', 'X-11'],
+      ['セミグロスブラック', 'X-18'],
+      ['フラットブラック', 'XF-1'],
+      ['フラットアルミ', 'XF-16'],
+      ['メタリックグレイ', 'XF-56'],
+    ])
 const state = {
   mode: 'show',
-  number: 16,
+  number: total,
   spin: true,
   playing: false,
   solo: null,
@@ -91,7 +113,8 @@ function redraw() {
   if (solo) {
     const { name, code, paints, step, marks, note } = solo.userData
     const colors = new Map(paints.map((k) => palette[k]).map(([n, c]) => [n, c]))
-    const ref = /^[A-F]\d+$/.test(code) ? code : code + '（整理記号）'
+    const customCode = truck ? /^(CAB|BED|TY|WH\d|PC|RV|AX62|RUB|ML-.)$/.test(code) : !/^[A-F]\d+$/.test(code)
+    const ref = customCode ? code + '（整理記号）' : code
     $('#part-text').innerHTML =
       '<div class="brand">' +
       ref +
@@ -101,7 +124,9 @@ function redraw() {
       name +
       '</h2>' +
       (marks.length
-        ? '<p>スライドマーク ' + marks.map((i) => String.fromCharCode(0x245f + i)).join(' ') + '</p>'
+        ? '<p>スライドマーク ' +
+          marks.map((i) => (truck ? 'D' + i : String.fromCharCode(0x245f + i))).join(' ') +
+          '</p>'
         : '') +
       Array.from(
         colors,
@@ -116,18 +141,23 @@ function redraw() {
       (note ? '<p>' + note + '</p>' : '')
   }
   const [title, desc] = steps[number - 1]
+  if (truck) {
+    $('#finish-label').textContent =
+      { 10: '塗装済み', 14: 'メッキ', 17: '加工', 20: '加工', 29: '塗装済み' }[number] || '塗装'
+  }
   $('#assembly .brand').textContent = 'STEP ' + two(number)
   $('#assembly h2').textContent = title
   $('#assembly p').textContent = desc
+  const set = truck ? workingParts(studio.parts, number) : studio.parts.filter((p) => p.userData.step === number)
   $('#step-parts span').textContent =
-    '使用パーツ（' + studio.parts.filter((p) => p.userData.step === number).length + '）'
-  $('#counter').innerHTML = 'STEP ' + two(number) + ' <span>/ 16</span>'
+    (set[0].userData.step === number ? '使用パーツ' : '取付パーツ') + '（' + set.length + '）'
+  $('#counter').innerHTML = 'STEP ' + two(number) + ' <span>/ ' + total + '</span>'
   $('#caption').textContent = build ? title : '組み立て完了'
   $('#prev').disabled = build && number === 1
   $('#next').disabled = mode === 'show'
   slider.value = number
   slider.setAttribute('aria-valuetext', number + ' ' + title)
-  $('.track').style.setProperty('--fill', ((number - 1) * 100) / 15 + '%')
+  $('.track').style.setProperty('--fill', ((number - 1) * 100) / (total - 1) + '%')
   $$('#stops button').forEach((b, i) => {
     b.classList.toggle('done', i < number)
     current(b, i === number - 1, 'step')
@@ -163,11 +193,33 @@ function home() {
       studio.pitch = part.code === 'A7' ? 0.9 : 0.62
     }
   }
+  if (truck) {
+    const n = state.number
+    studio.yaw =
+      state.mode === 'show'
+        ? 0.68
+        : [21, 27, 28].includes(n)
+          ? -0.88
+          : [12, 13, 14, 15, 18, 19].includes(n)
+            ? 1.04
+            : 0.57
+    studio.pitch = state.mode === 'show' ? 0.205 : [1, 3, 4, 7, 10, 11, 22, 24, 26, 28].includes(n) ? -0.49 : 0.34
+    if (state.mode === 'build' && n === 9) {
+      studio.yaw = -0.65
+      studio.pitch = 0.53
+    }
+    if (part) {
+      studio.yaw = part.center.z < 0 ? 2.44 : 0.7
+      if (part.center.x > 170 || part.code === 'BED') studio.yaw = -1.05
+      else if (part.lamp === 'sign' || part.center.x < -178) studio.yaw = 1.23
+      studio.pitch = 0.27
+    }
+  }
   studio.zoom = 1
   studio.pan.set(0, 0)
   dirty = true
 }
-function go(mode, n = 16, play = false, solo = null) {
+function go(mode, n = total, play = false, solo = null) {
   if (!studio) {
     $('#exhibit').hidden = mode === 'info'
     $('#kit').hidden = mode !== 'info'
@@ -222,7 +274,7 @@ function advance(dt) {
     const seconds = duration(state.number)
     state.clock += elapsed
     if (state.clock >= 4.82 + seconds) {
-      if (state.number === 16) go('show')
+      if (state.number === total) go('show')
       else go('build', state.number + 1, true)
       return
     }
@@ -292,13 +344,13 @@ function tick(now) {
   }
 }
 function step(n) {
-  go('build', clamp(n, 1, 16))
+  go('build', clamp(n, 1, total))
 }
 function next() {
-  if (state.mode === 'build') state.number === 16 ? go('show') : step(state.number + 1)
+  if (state.mode === 'build') state.number === total ? go('show') : step(state.number + 1)
 }
 function prev() {
-  step(state.mode === 'show' ? 16 : state.number - 1)
+  step(state.mode === 'show' ? total : state.number - 1)
 }
 $$('[data-mode]').forEach(
   (b) => (b.onclick = () => (b.dataset.mode === 'build' ? go('build', 1, true) : go(b.dataset.mode)))
@@ -399,26 +451,29 @@ canvas.onpointermove = (e) => {
   studio.pitch = clamp(studio.pitch + dy * 0.006, state.mode === 'show' && !state.solo ? 0.045 : -1.38, 1.4)
   dirty = true
 }
-canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
-  if (!drag || !points.delete(e.pointerId)) return
-  if (points.size) {
-    const [x, y] = points.values().next().value
-    drag = { x, y, moved: true }
-    return
-  }
-  canvas.style.cursor = ''
-  if (e.type === 'pointerup' && !drag.pan && !drag.moved && !state.solo) {
-    const obj = studio.pick(e.clientX, e.clientY)
-    if (obj) inspect(obj)
-  }
-  drag = null
-}
+canvas.onpointerup =
+  canvas.onpointercancel =
+  canvas.onlostpointercapture =
+    (e) => {
+      if (!drag || !points.delete(e.pointerId)) return
+      if (points.size) {
+        const [x, y] = points.values().next().value
+        drag = { x, y, moved: true }
+        return
+      }
+      canvas.style.cursor = ''
+      if (e.type === 'pointerup' && !drag.pan && !drag.moved && !state.solo) {
+        const obj = studio.pick(e.clientX, e.clientY)
+        if (obj) inspect(obj)
+      }
+      drag = null
+    }
 canvas.onpointerleave = stopHover
 function inspect(p) {
   stopHover()
   state.playing = false
   motion = null
-  if (state.mode === 'info') go('show', 16, false, p)
+  if (state.mode === 'info') go('show', total, false, p)
   else {
     state.solo = p
     home()
@@ -431,7 +486,7 @@ document.addEventListener('keydown', (e) => {
     if (state.solo) $('#back').click()
     else if (focus) toggleFocus()
   }
-  if (e.target === slider) return
+  if (e.target === slider || e.target.tagName === 'SELECT') return
   if (e.key === 'ArrowLeft') prev()
   if (e.key === 'ArrowRight') next()
   if (e.key === ' ' && e.target === document.body) {
@@ -454,9 +509,12 @@ function showList(parts) {
   const list = $('#list')
   list.replaceChildren()
   const q = term.value.trim().normalize('NFKC').toLowerCase()
+  const included = truck && filter.value ? new Set(workingParts(studio.parts, +filter.value)) : null
   const rows = parts
     ? studio.parts.filter(
-        (p) => (!filter.value || p.userData.step === +filter.value) && p.name.toLowerCase().includes(q)
+        (p) =>
+          (included ? included.has(p) : !filter.value || p.userData.step === +filter.value) &&
+          p.name.toLowerCase().includes(q)
       )
     : steps
   $('#drawer-title').textContent = parts ? 'パーツ一覧（' + rows.length + '）' : '組み立て工程'
@@ -500,8 +558,9 @@ $$('dialog').forEach((d) => {
   }
 })
 try {
-  studio = new Studio(canvas)
+  studio = new Studio(canvas, truck)
   studio.resize()
+  if (truck) home()
   $('#kitCount').textContent = studio.parts.length
   new ResizeObserver(() => {
     updateModel()

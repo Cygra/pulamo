@@ -70,7 +70,7 @@ export function print(w, h, draw, base = 'decal') {
   return m
 }
 let parent
-export function model(build, marks) {
+export function model(build, marks = {}, finishTable = finishes) {
   const root = new T.Group()
   parent = root
   build()
@@ -98,8 +98,8 @@ export function model(build, marks) {
     }
     p.userData.center = bounds.getCenter(new T.Vector3())
     p.userData.size = bounds.getSize(new T.Vector3())
-    p.userData.marks = marks[p.userData.code] || []
-    Object.assign(p.userData, finishes.get(p.userData.code))
+    p.userData.marks ??= marks[p.userData.code] || []
+    Object.assign(p.userData, finishTable?.get(p.userData.code))
   }
   return root
 }
