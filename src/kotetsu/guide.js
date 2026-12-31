@@ -95,18 +95,6 @@ export const steps = [
 
 export function showKit() {
   const $ = (s) => document.querySelector(s)
-  document.body.classList.add('kotetsu')
-  document.title = '虎鐵 KOTETSU ｜ pulamo プラモデル図鑑'
-  $('meta[name=description]').content =
-    'アオシマ 1/32 虎鐵。牽引車と平箱トレーラーを全 29 工程で組み立てる 3D 展示です。'
-  $('#view').ariaLabel = $('#view').ariaLabel.replace('Honda CX500 ターボ', '虎鐵')
-  document.querySelectorAll('.identity .brand,.intro .brand').forEach((el) => (el.textContent = 'AOSHIMA'))
-  document.querySelectorAll('h1').forEach((el) => (el.innerHTML = '虎鐵 <em>KOTETSU</em>'))
-  $('.series').innerHTML = 'アオシマ <b></b> 1/32 ザ☆デコトラ No.4'
-  document.querySelectorAll('.carton img,#image img').forEach((img) => {
-    img.src = './kotetsu.jpg'
-    img.alt = '青島文化教材社 1/32 虎鐵のパッケージ'
-  })
   $('.intro h2').textContent = '虎鐵（こてつ）'
   $('.intro p').textContent =
     '金の鷲を掲げた黒いマスクのキャブ、屋根の上で色を競うアンドン、そして後ろ姿を飾る打ち出の小槌。赤いフレームにレッドブラウンの平箱を載せた、アオシマのデコトラです。'
@@ -116,5 +104,5 @@ export function showKit() {
   $('.story').innerHTML =
     '<section><h3>二つの車体をつなぐ</h3><p>第 5 工程で後輪の上に取り付けた馬蹄形のカプラー。第 21 工程で牽引車が仕上がってから、今度は台車の製作に取りかかります。最後に二つの車体が出会うとき、荷台から突き出したピンがこのカプラーに入ります。</p></section><section><h3>小さな灯りの列</h3><p>メッキのサイドバンパーの間には、片側だけで 14 個のオレンジのマーカー。キャブを飾る看板や三連テールの塗り分けとともに、完成展示で前照灯や尾灯を点けてお楽しみください。</p></section>'
   $('#kit footer').innerHTML =
-    '資料　<a href="https://aoshima-car.com/index.php?dispatch=products.view&product_id=2248">青島文化教材社の完成見本・箱絵</a> ／ <a href="https://www.1999.co.jp/11058366">ホビーサーチ掲載の組立図・部品図・デカール</a>。使用する部品を左右・同番号も含め個別に数えています。CAB・BED は一体成形品、TY・WH・PC・RV・AX・RUB・ML は付属品の整理記号です。寸法、接合部、成形色や絵柄の一部は推定・簡略化しています。製品名・商標・パッケージの権利は各権利者に帰属します。'
+    '資料　<a href="https://aoshima-car.com/index.php?dispatch=products.view&product_id=2248" target="_blank" rel="noopener">青島文化教材社の完成見本・箱絵</a> ／ <a href="https://www.1999.co.jp/11058366" target="_blank" rel="noopener">ホビーサーチ掲載の組立図・部品図・デカール</a>。使用する部品を左右・同番号も含め個別に数えています。CAB・BED は一体成形品、TY・WH・PC・RV・AX・RUB・ML は付属品の整理記号です。寸法、接合部、成形色や絵柄の一部は推定・簡略化しています。製品名・商標・パッケージの権利は各権利者に帰属します。'
 }

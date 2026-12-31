@@ -24,7 +24,7 @@ test('部組みと本体への取り付け順', () => {
   assert.equal(visibleAt({ step: 12, code: 'CW' }, 13), false)
 })
 
-async function exhibit(t, query = '', deviceScaleFactor = 0.5) {
+async function openPage(t, query = '', deviceScaleFactor = 0.5) {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
   await server.listen()
   t.after(() => server.close())
@@ -40,13 +40,64 @@ async function exhibit(t, query = '', deviceScaleFactor = 0.5) {
     if (m.type() === 'error') errors.push(m.text())
   })
   await page.goto(server.resolvedUrls.local[0] + query)
-  await page.waitForSelector('#loading[hidden]', { state: 'attached' })
-  await page.locator('#spin').evaluate((b) => b.click())
   return { page, errors }
 }
 
+async function stopRotation(page) {
+  await page.waitForSelector('#loading[hidden]', { state: 'attached' })
+  await page.locator('#spin').evaluate((b) => b.click())
+}
+
+test('図鑑の全モデル・箱絵の切り替えとモバイル表示', async (t) => {
+  const { page, errors } = await openPage(t)
+  const cards = page.locator('#cards a')
+  assert.equal(await cards.count(), 2)
+  assert.equal(await page.locator('canvas').count(), 0)
+  assert.deepEqual(await cards.evaluateAll((links) => links.map((a) => a.search)), ['?kit=cx500', '?kit=06837'])
+  assert.match(await cards.first().textContent(), /CX500 TURBO/)
+  assert.match(await cards.last().textContent(), /虎鐵 KOTETSU/)
+  assert.deepEqual(await cards.locator('.card-meta strong').allTextContents(), [
+    String(steps.length),
+    '104',
+    String(truckSteps.length),
+    '288',
+  ])
+  const checkCovers = async (ext) => {
+    const images = await cards.locator('img').evaluateAll(async (images) => {
+      await Promise.all(images.map((img) => img.decode()))
+      return images.map((img) => img.currentSrc)
+    })
+    assert.equal(images.length, 2)
+    assert.ok(images.every((url) => url.endsWith(ext)))
+  }
+  await checkCovers('.webp')
+  const resources = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name))
+  assert.ok(!resources.some((url) => /\/(three|studio\.js|main\.js)|\.jpg$/.test(url)))
+  const first = await cards.first().boundingBox()
+  assert.equal(first.y, (await cards.last().boundingBox()).y)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    assert.ok((await cards.last().boundingBox()).y > (await cards.first().boundingBox()).y)
+  }
+  await page.click('[data-cover=box]')
+  await checkCovers('.jpg')
+  await page.click('[data-cover=model]')
+  await checkCovers('.webp')
+  await page.click('#help')
+  assert.ok(await page.isVisible('#guide'))
+  await page.keyboard.press('Escape')
+  assert.ok(await page.isHidden('#guide'))
+  await page.goto(new URL('?kit=unknown', page.url()).href)
+  assert.equal(await cards.count(), 2)
+  assert.deepEqual(errors, [])
+})
+
 test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000 }, async (t) => {
-  const { page, errors } = await exhibit(t)
+  const { page, errors } = await openPage(t)
+  await page.click('#cards a[href="?kit=cx500"]')
+  await stopRotation(page)
+  assert.equal(await page.inputValue('#models'), 'cx500')
   await page.click('#reset')
   const data = await page.evaluate(async () => {
     const { motorcycle } = await import('/src/model/index.js')
@@ -143,11 +194,15 @@ test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000
   assert.ok(await page.locator('#image img').evaluate((i) => i.naturalWidth > 1000))
   await page.keyboard.press('Escape')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+  await page.click('a.logo')
+  await page.waitForSelector('#home')
+  assert.equal(new URL(page.url()).search, '')
   assert.deepEqual(errors, [])
 })
 
 test('虎鐵の工程・部品検索・連結から完成展示、モデル切替', { timeout: 150000 }, async (t) => {
-  const { page, errors } = await exhibit(t, '?kit=06837', 0.35)
+  const { page, errors } = await openPage(t, '?kit=06837', 0.35)
+  await stopRotation(page)
   assert.equal(await page.inputValue('#models'), '06837')
   assert.equal(await page.textContent('#kitCount'), '288')
   const click = (s) => page.locator(s).evaluate((b) => b.click())
@@ -201,9 +256,12 @@ test('虎鐵の工程・部品検索・連結から完成展示、モデル切�
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
   }
   await page.selectOption('#models', 'cx500')
-  await page.waitForURL((url) => !url.searchParams.has('kit'))
+  await page.waitForURL((url) => url.searchParams.get('kit') === 'cx500')
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   assert.equal(await page.locator('#stops button').count(), 16)
   assert.equal(await page.textContent('#kitCount'), '104')
+  await page.selectOption('#models', '')
+  await page.waitForSelector('#home')
+  assert.equal(new URL(page.url()).search, '')
   assert.deepEqual(errors, [])
 })

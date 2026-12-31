@@ -9,20 +9,13 @@ import { workingParts } from './kotetsu/index.js'
 
 const $ = (s) => document.querySelector(s)
 const $$ = (s) => Array.from(document.querySelectorAll(s))
-const truck = new URL(location.href).searchParams.get('kit') === '06837'
+const truck = $('#models').value === '06837'
 const steps = truck ? truckSteps : bikeSteps
 const total = steps.length
 function duration(n) {
   if (!truck) return bikeDuration(n)
   const last = studio.plans[n - 1].at(-1)
   return Math.max(1.8, last.start + last.seconds)
-}
-$('#models').value = truck ? '06837' : 'cx500'
-$('#models').onchange = (e) => {
-  const url = new URL(location.href)
-  if (e.target.value === 'cx500') url.searchParams.delete('kit')
-  else url.searchParams.set('kit', e.target.value)
-  location.assign(url.href)
 }
 if (truck) showKit()
 const canvas = $('#view'),
@@ -223,7 +216,7 @@ function go(mode, n = total, play = false, solo = null) {
   if (!studio) {
     $('#exhibit').hidden = mode === 'info'
     $('#kit').hidden = mode !== 'info'
-    $('nav button').forEach((b) => current(b, b.dataset.mode === mode, 'page'))
+    $$('nav button').forEach((b) => current(b, b.dataset.mode === mode, 'page'))
     return
   }
   const leavingInfo = state.mode === 'info'

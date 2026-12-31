@@ -2,6 +2,8 @@ const paths = {
   cube: 'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10',
   layers: 'm12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5',
   book: 'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
+  picture: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 17l6-6 5 5 3-3 4 4M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+  forward: 'M3 12h17m-7-7 7 7-7 7',
   grid: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
   plus: 'M5 12h14M12 5v14',
   minus: 'M5 12h14',
@@ -44,4 +46,3 @@ export function icon(name) {
     '"/></svg>'
   )
 }
-document.querySelectorAll('[data-icon]').forEach((o) => (o.outerHTML = icon(o.dataset.icon)))
