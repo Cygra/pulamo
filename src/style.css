@@ -162,8 +162,21 @@ nav button[aria-current]:after {
 .stage {
   position: relative;
   background: var(--paper);
+  transition: background-color 0.32s;
   overflow: hidden;
   isolation: isolate;
+}
+.stage.lights-on {
+  background-color: #bec7d0;
+}
+.stage.lights-on .identity {
+  --red: #c32a17;
+}
+.stage.lights-on :is(.series, .guide) {
+  color: #414953;
+}
+.stage.lights-on :is(.series b, .guide span) {
+  background: #939ea9;
 }
 #view {
   position: absolute;
@@ -258,6 +271,7 @@ em {
 #expand,
 .zoom,
 .status button,
+#effects,
 #phases,
 #back,
 #origin,
@@ -296,9 +310,11 @@ em {
   left: var(--gutter);
   right: var(--gutter);
   justify-content: space-between;
+  gap: 12px;
   pointer-events: none;
 }
 .stage button,
+#effects,
 #phases {
   pointer-events: auto;
 }
@@ -333,6 +349,44 @@ em {
 }
 #spin[aria-checked='true'] span:before {
   transform: translateX(14px);
+}
+#effects {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 24px;
+  white-space: nowrap;
+}
+#effects button {
+  border: 0;
+  box-shadow: none;
+  border-radius: 20px;
+  background: transparent;
+  color: #515358;
+  height: 37px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+#effects span {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--edge);
+}
+#effects button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+#effects [aria-pressed='true'] svg {
+  color: #ffca55;
+}
+#effects :is([data-effect='tail'], [data-effect='brake'])[aria-pressed='true'] svg {
+  color: #ff7364;
+}
+#effects [data-effect='smoke'][aria-pressed='true'] svg {
+  color: #c2d5ea;
 }
 .guide {
   gap: 8px;
@@ -804,6 +858,7 @@ body.focus .guide {
   #tools button:hover,
   #parts:hover,
   #spin:hover,
+  #effects button[aria-pressed='false']:hover,
   #list button:hover,
   #back:hover,
   #origin:hover,
@@ -821,7 +876,44 @@ body.focus .guide {
     background: #c42816;
   }
 }
+@media (min-width: 851px) and (max-width: 1400px) {
+  .guide {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 3px 7px;
+  }
+  .guide span {
+    display: none;
+  }
+  #effects button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 1000px) {
+  #effects {
+    border-radius: 16px;
+  }
+  #effects button {
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    border-radius: 12px;
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  #effects span {
+    margin: 0 2px;
+    height: 24px;
+  }
+}
 @media (min-width: 851px) {
+  body:not(.is-work) #view {
+    top: 0;
+    height: calc(100% - 64px);
+  }
   .is-work:not(.focus) #view {
     left: 15%;
     width: 85%;
@@ -978,6 +1070,31 @@ body.focus .guide {
   }
   .status {
     bottom: 22px;
+  }
+  #effects {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    gap: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(100%, 460px);
+  }
+  #effects button {
+    padding: 0;
+  }
+  #effects :is([data-effect='brake'], [data-effect='hazard']) {
+    flex: 1.3;
+  }
+  #effects span {
+    margin: 0;
+  }
+  body:not(.is-work) #view {
+    top: 0;
+    height: calc(100% - 118px);
+  }
+  body:not(.is-work):not(.focus) #view {
+    top: 104px;
+    height: calc(100% - 222px);
   }
   #spin {
     font-size: 12px;
@@ -1189,5 +1306,24 @@ body.focus .guide {
   #inspect,
   .identity {
     top: 14px;
+  }
+  .identity h1 {
+    font-size: 34px;
+    margin: 3px 0 4px;
+  }
+  body:not(.is-work):not(.focus) #view {
+    top: 78px;
+    height: calc(100% - 196px);
+  }
+}
+@media (min-width: 680px) and (max-width: 850px) and (max-height: 720px) {
+  #effects {
+    bottom: -6px;
+    width: 47%;
+  }
+  body:not(.is-work) #view,
+  body:not(.is-work):not(.focus) #view {
+    top: 0;
+    height: calc(100% - 76px);
   }
 }

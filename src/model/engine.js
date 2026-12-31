@@ -255,12 +255,13 @@ export function engine() {
   })
 }
 
+// エンドキャップと排気の起点は同じマフラー軸を使う。
+export const muffler = { origin: (s) => [137, 151, s * 144], angle: 0.234, end: 350 }
+
 export function exhaust() {
   for (const s of sides) {
-    const left = s > 0,
-      heading = 0.234,
-      origin = [137, 151, s * 144]
-    const place = (fn) => group(origin, [0, 0, heading], fn)
+    const left = s > 0
+    const place = (fn) => group(muffler.origin(s), [0, 0, muffler.angle], fn)
     for (const outer of [true, false]) {
       part(
         8,
@@ -323,7 +324,7 @@ export function exhaust() {
         bar([332.4, 0, 0], [340, 0, 0], 35, 'satin', 32)
         bar([340, 0, 0], [343, 0, 0], 28, 'gun', 27)
         bar([343, 0, 0], [349, 0, 0], 17, 'satin')
-        bar([349, 0, 0], [350, 0, 0], 14, 'flat')
+        bar([349, 0, 0], [muffler.end, 0, 0], 14, 'flat')
         ring(335, 0, 0, 34, 1.9, 'steel', [0, pi / 2, 0])
       })
     )

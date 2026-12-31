@@ -37,7 +37,7 @@
       <section class="stage" aria-label="3Dモデル">
         <canvas
           id="view"
-          aria-label="Honda CX500 ターボの3Dモデル。ドラッグで回転、スクロールで拡大縮小、パーツを選ぶと詳細を表示します。"
+          aria-label="Honda CX500 ターボの3Dモデル。ドラッグで回転、右ドラッグで平行移動、スクロールで拡大縮小、パーツを選ぶと詳細を表示します。"
         ></canvas>
         <div id="loading"><span></span>モデルを準備中</div>
         <div class="identity">
@@ -67,13 +67,24 @@
         </div>
         <div class="status">
           <button id="spin" role="switch" aria-checked="true"><i data-icon="orbit"></i>自動回転<span></span></button>
+          <div id="effects" role="group" aria-label="ライトと排気" hidden>
+            <button data-effect="headlight" title="ヘッドライト"><i data-icon="headlight"></i>前照灯</button>
+            <button data-effect="tail" title="テールランプ"><i data-icon="tail"></i>尾灯</button>
+            <button data-effect="brake" title="ブレーキランプ"><i data-icon="brake"></i>ブレーキ</button>
+            <span></span>
+            <button data-effect="left" title="左ウインカー"><i data-icon="turnLeft"></i>左</button>
+            <button data-effect="hazard" title="ハザード"><i data-icon="hazard"></i>ハザード</button>
+            <button data-effect="right" title="右ウインカー"><i data-icon="turnRight"></i>右</button>
+            <span></span>
+            <button data-effect="smoke" title="マフラーの排気煙"><i data-icon="exhaust"></i>排気</button>
+          </div>
           <div id="phases" hidden>
             <button><i data-icon="grid"></i>パーツ</button>
             <button><i data-icon="paint"></i>塗装</button>
             <button><i data-icon="layers"></i>組み立て</button>
           </div>
           <div class="guide">
-            <i data-icon="drag"></i>ドラッグで回転<span></span><i data-icon="mouse"></i>スクロールで拡大・縮小
+            <i data-icon="drag"></i>ドラッグで回転<span></span><i data-icon="pan"></i>右ドラッグで移動<span></span><i data-icon="mouse"></i>スクロールで拡大・縮小
           </div>
         </div>
       </section>

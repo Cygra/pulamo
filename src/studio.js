@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { motorcycle } from './model/index.js'
+import { VehicleEffects } from './effects.js'
 import { visibleAt } from './steps.js'
 import { plan, applyPlan } from './motion.js'
 import { palette, pi, tau } from './model/tools.js'
@@ -88,11 +89,10 @@ export class Studio {
     const generator = new T.PMREMGenerator(renderer)
     const room = new RoomEnvironment()
     scene.environment = generator.fromScene(room, 0.035).texture
-    scene.environmentIntensity = 0.76
     room.dispose()
     generator.dispose()
-    scene.add(new T.HemisphereLight(0xfffaff, 0xf3eff1, 0.47))
-    const light = new T.DirectionalLight(0xfff8ea, 1.7)
+    const fill = new T.HemisphereLight(0xfffaff, 0xf3eff1)
+    const light = new T.DirectionalLight(0xfff8ea)
     light.position.set(-700, 2140, 990)
     light.castShadow = true
     light.shadow.mapSize.set(2048, 2048)
@@ -100,10 +100,18 @@ export class Studio {
     light.shadow.bias = -0.00026
     light.shadow.normalBias = 1.65
     light.shadow.intensity = 0.72
-    scene.add(light)
-    const rim = new T.DirectionalLight(0xe4efff, 1.72)
+    const rim = new T.DirectionalLight(0xe4efff)
     rim.position.set(540, 830, -1400)
-    scene.add(rim)
+    scene.add(fill, light, rim)
+    // ランプの発光と光のにじみはそのままに、展示用の照明だけを絞る。
+    this.dimming = 0
+    this.setLighting = (level) => {
+      scene.environmentIntensity = 0.76 * level
+      fill.intensity = 0.47 * level
+      light.intensity = 1.7 * level
+      rim.intensity = 1.72 * level
+      this.effects.smoke.material.uniforms.lighting.value = level
+    }
     this.stage = new T.Group()
     this.bike = motorcycle()
     this.parts = this.bike.children
@@ -128,8 +136,11 @@ export class Studio {
     this.span = 1190
     this.minWidth = 1540
     this.offsetY = 0
+    this.pan = new T.Vector2()
     this.hits = new T.Raycaster()
     this.setupPaint()
+    this.effects = new VehicleEffects(this.stage, this.parts)
+    this.setLighting(1)
     this.yaw = 0.59
     this.pitch = 0.167
     this.zoom = 1
@@ -139,6 +150,15 @@ export class Studio {
     if (!w || !h) return
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
+  }
+  update(dt) {
+    const changed = this.effects.update(dt)
+    const target = this.effects.lightsOn ? 1 : 0
+    if (this.dimming === target) return changed
+    const step = dt / 0.32
+    this.dimming = T.MathUtils.clamp(target, this.dimming - step, this.dimming + step)
+    this.setLighting(1 - 0.45 * this.dimming)
+    return true
   }
   render() {
     const { camera, center, scene } = this
@@ -156,8 +176,8 @@ export class Studio {
     camera.setViewOffset(
       this.canvas.width,
       this.canvas.height,
-      0,
-      -this.offsetY * this.canvas.height,
+      -this.pan.x * this.canvas.width,
+      -(this.offsetY + this.pan.y) * this.canvas.height,
       this.canvas.width,
       this.canvas.height
     )
@@ -221,6 +241,7 @@ uniform float selectLevel;
   }
   display({ mode, number, paint, spread, solo, compact, topInset = 0 }) {
     const finished = mode === 'show' && !solo
+    this.effects.setEnabled(finished)
     this.table.visible = this.shadow.visible = finished
     const bounds = new T.Box3(),
       box = new T.Box3()

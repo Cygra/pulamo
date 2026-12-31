@@ -7,6 +7,7 @@ import { palette } from './model/tools.js'
 const $ = (s) => document.querySelector(s)
 const $$ = (s) => Array.from(document.querySelectorAll(s))
 const canvas = $('#view'),
+  stage = $('.stage'),
   drawer = $('#drawer'),
   slider = $('#slider'),
   hint = $('#hint')
@@ -82,7 +83,7 @@ function redraw() {
   document.body.classList.toggle('assembling', build && !solo)
   $('#exhibit').hidden = info
   $('#kit').hidden = !info
-  $$('.identity,.guide,#spin').forEach((el) => (el.hidden = work))
+  $$('.identity,.guide,#spin,#effects').forEach((el) => (el.hidden = work))
   $('#assembly').hidden = $('#phases').hidden = !build || !!solo
   $('#inspect').hidden = !solo
   $('#spin').setAttribute('aria-checked', spin)
@@ -163,6 +164,7 @@ function home() {
     }
   }
   studio.zoom = 1
+  studio.pan.set(0, 0)
   dirty = true
 }
 function go(mode, n = 16, play = false, solo = null) {
@@ -267,7 +269,9 @@ function tick(now) {
     dirty = true
   }
   advance(dt)
+  if (studio.update(dt)) dirty = true
   if (dirty) {
+    stage.classList.toggle('lights-on', studio.effects.lightsOn)
     studio.render()
     dirty = false
   }
@@ -311,6 +315,16 @@ $('#spin').onclick = () => {
   state.spin = !state.spin
   $('#spin').setAttribute('aria-checked', state.spin)
 }
+const effectButtons = $$('#effects button')
+for (const button of effectButtons) {
+  button.setAttribute('aria-label', button.title)
+  button.setAttribute('aria-pressed', 'false')
+  button.onclick = () => {
+    studio.effects.toggle(button.dataset.effect)
+    for (const b of effectButtons) b.setAttribute('aria-pressed', studio.effects.active(b.dataset.effect))
+    dirty = true
+  }
+}
 $('#reset').onclick = home
 $('#back').onclick = () => {
   state.solo = null
@@ -335,19 +349,28 @@ $('#minus').onclick = () => zoom(1 / 1.23)
 let drag = null,
   pinch,
   points = new Map()
-const distance = () =>
-  Math.hypot(...[0, 1].map((k) => Array.from(points.values())[0][k] - Array.from(points.values())[1][k]))
+function pinchGesture() {
+  const [[x, y], [u, v]] = points.values()
+  return { x: (x + u) / 2, y: (y + v) / 2, distance: Math.hypot(x - u, y - v) }
+}
+function pan(dx, dy) {
+  studio.pan.x += dx / canvas.clientWidth
+  studio.pan.y += dy / canvas.clientHeight
+  dirty = true
+}
+canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onwheel = (e) => {
   e.preventDefault()
   zoom(Math.exp(-clamp(e.deltaY, -100, 100) * 0.0025))
 }
 canvas.onpointerdown = (e) => {
-  if (!studio) return
+  if (!studio || points.size >= 2 || (e.button !== 0 && e.button !== 2)) return
   stopHover()
   canvas.setPointerCapture(e.pointerId)
   points.set(e.pointerId, [e.clientX, e.clientY])
-  if (points.size === 2) pinch = distance()
-  drag = { x: e.clientX, y: e.clientY, moved: points.size > 1 }
+  if (points.size === 2) pinch = pinchGesture()
+  drag = { x: e.clientX, y: e.clientY, moved: points.size > 1, pan: e.button === 2 || e.ctrlKey }
+  if (drag.pan) canvas.style.cursor = 'move'
 }
 canvas.onpointermove = (e) => {
   if (!studio) return
@@ -360,27 +383,31 @@ canvas.onpointermove = (e) => {
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y
   if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return
-  drag = { x: e.clientX, y: e.clientY, moved: true }
+  drag.x = e.clientX
+  drag.y = e.clientY
+  drag.moved = true
+  if (state.mode === 'show' && state.spin && !state.solo) $('#spin').click()
   if (points.size > 1) {
-    const d = distance()
-    if (d && pinch) zoom(d / pinch)
-    pinch = d
+    const next = pinchGesture()
+    if (next.distance && pinch.distance) zoom(next.distance / pinch.distance)
+    pan(next.x - pinch.x, next.y - pinch.y)
+    pinch = next
     return
   }
-  if (state.mode === 'show' && state.spin && !state.solo) $('#spin').click()
+  if (drag.pan) return pan(dx, dy)
   studio.yaw += dx * 0.008
   studio.pitch = clamp(studio.pitch + dy * 0.006, state.mode === 'show' && !state.solo ? 0.045 : -1.38, 1.4)
   dirty = true
 }
-canvas.onpointerup = canvas.onpointercancel = (e) => {
-  if (!drag) return
-  points.delete(e.pointerId)
+canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+  if (!drag || !points.delete(e.pointerId)) return
   if (points.size) {
     const [x, y] = points.values().next().value
     drag = { x, y, moved: true }
     return
   }
-  if (e.type === 'pointerup' && !drag.moved && !state.solo) {
+  canvas.style.cursor = ''
+  if (e.type === 'pointerup' && !drag.pan && !drag.moved && !state.solo) {
     const obj = studio.pick(e.clientX, e.clientY)
     if (obj) inspect(obj)
   }
