@@ -63,6 +63,24 @@ test('ウインカーは車体の左右別に前後が同期し、ハザード�
   assert.deepEqual(lit(), [])
 })
 
+test('前照灯の光束はレンズから車体前方だけに伸び、単体表示中は消える', () => {
+  const effects = setup()
+  const { beam } = effects
+  const lens = parts.find((p) => p.userData.code === 'F6')
+  assert.ok(lens.children.some((mesh) => mesh.geometry.boundingBox.containsPoint(beam.position)))
+  assert.ok(beam.geometry.boundingBox.min.x < 0 && beam.geometry.boundingBox.max.x === 0)
+  effects.toggle('tail')
+  assert.equal(beam.visible, false)
+  effects.toggle('headlight')
+  assert.equal(beam.visible, true)
+  effects.setEnabled(false)
+  assert.equal(beam.visible, false)
+  effects.setEnabled(true)
+  assert.equal(beam.visible, true)
+  effects.toggle('headlight')
+  assert.equal(beam.visible, false)
+})
+
 test('ブレーキを解除すると元の尾灯の明るさに戻り、展示を離れると発光と排気が止まる', () => {
   const effects = setup()
   effects.toggle('headlight')

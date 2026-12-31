@@ -157,7 +157,7 @@ export class Studio {
     if (this.dimming === target) return changed
     const step = dt / 0.32
     this.dimming = T.MathUtils.clamp(target, this.dimming - step, this.dimming + step)
-    this.setLighting(1 - 0.45 * this.dimming)
+    this.setLighting(1 - 0.39 * this.dimming)
     return true
   }
   render() {

@@ -46,8 +46,51 @@ function lamp(group, texture, position, direction, diameter, color, materials) {
   return (level) => {
     for (const m of materials) m.emissiveIntensity = level
     halo.visible = level > 0
-    intensity = Math.min(0.82, level * 0.54)
+    intensity = Math.min(0.94, level * 0.54)
   }
+}
+
+// レンズから少し下向きに広がる光束。視線が光束を通る区間だけを積分する。
+function headlightBeam(origin) {
+  const geometry = new T.BoxGeometry(380, 220, 400).translate(-190, -30, 0)
+  geometry.computeBoundingBox()
+  const { min, max } = geometry.boundingBox
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: { low: { value: min }, high: { value: max } },
+    vertexShader: `
+      varying vec3 entry, ray;
+      void main() {
+        entry = position;
+        ray = position - inverse(modelViewMatrix)[3].xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 low, high;
+      varying vec3 entry, ray;
+      void main() {
+        vec3 dir = normalize(ray);
+        vec3 end = mix(low, high, step(vec3(0.), dir));
+        vec3 limits = abs(end - entry) / max(abs(dir), vec3(.00001));
+        float stride = min(limits.x, min(limits.y, limits.z)) / 20.;
+        float light = 0.;
+        for (int i = 0; i < 20; i++) {
+          vec3 p = entry + dir * ((float(i) + .5) * stride);
+          float d = -p.x;
+          vec2 radius = vec2(33., 79.) + d * vec2(.12, .26);
+          vec2 q = (p.yz + vec2(.08 * d, 0.)) / radius;
+          float fade = 1. - d / -low.x;
+          light += (1. - smoothstep(0., 1., dot(q, q))) * fade * fade;
+        }
+        gl_FragColor = vec4(1., .88, .59, light * stride * .0025);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const beam = new T.Mesh(geometry, material)
+  beam.position.fromArray(origin)
+  return beam
 }
 
 // 左右の噴出口から出る粒子をまとめて描画する。中心は車体座標、煙の面だけがカメラを向く。
@@ -119,7 +162,10 @@ export class VehicleEffects {
         .find((p) => p.userData.code === code)
         .children.map((mesh) => mesh.material)
         .filter((m) => !finishes.length || finishes.some((key) => m.color.getHex() === palette[key][1]))
-    this.head = lamp(group, texture, face(539, 0, 3.8), [-1, 0, 0], 248, 0xffe3a1, [
+    const headlight = face(539, 0, 3.8)
+    this.beam = headlightBeam(headlight)
+    group.add(this.beam)
+    this.head = lamp(group, texture, headlight, [-1, 0, 0], 298, 0xffe3a1, [
       ...lenses('F6'),
       ...lenses('E12', 'mirror', 'silver'),
     ])
@@ -136,8 +182,8 @@ export class VehicleEffects {
       )
       const rear = lamp(group, texture, [576, 389, s * 123], [1, 0, 0.2 * s], 96, 0xff9305, lenses(s > 0 ? 'F5' : 'F4'))
       return (on) => {
-        front(on ? 1.8 : 0)
-        rear(on ? 1.8 : 0)
+        front(on ? 2.1 : 0)
+        rear(on ? 2.1 : 0)
       }
     })
     this.smoke = exhaustSmoke()
@@ -174,8 +220,9 @@ export class VehicleEffects {
   }
   apply() {
     const { headlight, tail, brake, smoke } = this.switches
-    this.head(this.enabled && headlight ? 1.6 : 0)
-    this.rear(this.enabled ? (brake ? 1.75 : tail ? 0.52 : 0) : 0)
+    this.beam.visible = this.enabled && headlight
+    this.head(this.beam.visible ? 2.45 : 0)
+    this.rear(this.enabled ? (brake ? 2.05 : tail ? 0.65 : 0) : 0)
     const flashing = this.enabled && this.flashing
     this.indicators[0](flashing && (this.signal === 'left' || this.signal === 'hazard'))
     this.indicators[1](flashing && (this.signal === 'right' || this.signal === 'hazard'))
