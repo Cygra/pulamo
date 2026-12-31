@@ -1,20 +1,23 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { finishes } from './finishes.js'
 
 // 座標は車体中央を基準に、前方 -X、上 +Y、車体左側 +Z。
+// タミヤ公称 180 mm。前輪のトレッド前端からリヤフェンダー後端まで。
+export const mm = 1243.5 / 180
 export const vec = (p) => new T.Vector3(...p)
 export const pi = Math.PI,
   tau = pi * 2,
   sides = [1, -1]
 export const mid = (a, b, t = 0.5) => a.map((x, i) => x + (b[i] - x) * t)
 export const palette = {
-  pearl: ['パールホワイト', 0xf8f4e7, 0.23, 0.22],
+  pearl: ['パールホワイト', 0xf6f5ef, 0.23, 0.22],
   silver: ['クロームシルバー', 0xc6cbd1, 0.84, 0.22],
   al: ['フラットアルミ', 0xa6a9ac, 0.62, 0.43],
   steel: ['メタリックグレイ', 0x73757d, 0.78, 0.32],
   gun: ['ガンメタル', 0x40434b, 0.72, 0.31],
-  gold: ['ゴールド', 0xe09842, 0.72, 0.27],
+  gold: ['ゴールド', 0xd6a054, 0.72, 0.27],
   black: ['ブラック', 0x15161b, 0.26, 0.27],
   satin: ['セミグロスブラック', 0x23242a, 0.27, 0.38],
   flat: ['フラットブラック', 0x17181c, 0.04, 0.71],
@@ -47,12 +50,12 @@ export const mat = (key) => {
       depthWrite: opacity === 1,
     })
     material.name = name
-    material.userData.key = key
     cache[key] = material
   }
   return cache[key]
 }
 export function print(w, h, draw, base = 'decal') {
+  if (typeof document === 'undefined') return mat(base).clone()
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -66,22 +69,8 @@ export function print(w, h, draw, base = 'decal') {
   m.alphaTest = 0.38
   return m
 }
-export function letters(text, color = '#18191f', font = '900 100px Arial', bg, ratio = 5) {
-  return print(768, Math.round(768 / ratio), (c, w, h) => {
-    if (bg) {
-      c.fillStyle = bg
-      c.fillRect(0, 0, w, h)
-    }
-    c.fillStyle = color
-    c.font = font
-    c.textBaseline = 'alphabetic'
-    const box = c.measureText(text)
-    c.scale((w - 8) / box.width, (h - 8) / (box.actualBoundingBoxAscent + box.actualBoundingBoxDescent))
-    c.fillText(text, 1, box.actualBoundingBoxAscent + 1)
-  })
-}
 let parent
-export function model(build) {
+export function model(build, marks) {
   const root = new T.Group()
   parent = root
   build()
@@ -91,7 +80,8 @@ export function model(build) {
     const buckets = new Map()
     p.traverse((child) => {
       if (!child.isMesh) return
-      const g = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry
+      const g = child.geometry
+      if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
       g.applyMatrix4(child.matrixWorld)
       if (!buckets.has(child.material)) buckets.set(child.material, [])
       buckets.get(child.material).push(g)
@@ -108,8 +98,8 @@ export function model(build) {
     }
     p.userData.center = bounds.getCenter(new T.Vector3())
     p.userData.size = bounds.getSize(new T.Vector3())
-    const markings = ['CW', 'A5', 'A6'].includes(p.userData.code) ? ['red', 'black', 'silver', 'decal'] : []
-    p.userData.paints = [...new Set([...buckets.keys()].map((m) => m.userData.key).concat(markings))]
+    p.userData.marks = marks[p.userData.code] || []
+    Object.assign(p.userData, finishes.get(p.userData.code))
   }
   return root
 }
@@ -124,11 +114,11 @@ export function group(pos, rot, fn) {
   parent = prev
   return g
 }
-export function part(step, code, name, offset, build) {
+export function part(step, code, name, build) {
   const p = group([0, 0, 0], [0, 0, 0], build)
   // 番号のない別体カウルや付属品は検索用の記号で区別する。
   p.name = code + ' ' + name
-  p.userData = { step, code, name, offset: vec(offset) }
+  p.userData = { step, code, name }
   return p
 }
 export function mesh(geo, m, p = [0, 0, 0], r = [0, 0, 0]) {
@@ -159,7 +149,16 @@ export function ring(x, y, z, r, t, m, rot = [0, 0, 0], n = 64) {
 }
 export function tube(points, r, m, n = 0, radial = 10) {
   const curve = new T.CatmullRomCurve3(points.map(vec))
-  return mesh(new T.TubeGeometry(curve, n || points.length * 4, r, radial, false), m)
+  // 成形面からサンプリング済みの長い縁取りは元の分割数を用いる。
+  const segments = n || (points.length >= 24 ? points.length - 1 : points.length * 4)
+  return mesh(new T.TubeGeometry(curve, segments, r, radial, false), m)
+}
+export function hose(step, length, name, points, r) {
+  let line
+  const item = part(step, 'V' + length, name + ' ' + length / 10 + ' cm', () => {
+    line = tube(points, r, 'flat', 96)
+  })
+  item.userData.centerline = line.geometry.parameters.path.getLength()
 }
 export function plate(points, z, d, m, b = 1, holes = []) {
   const shape = new T.Shape(points.map((p) => new T.Vector2(...p)))
@@ -178,7 +177,7 @@ export function plate(points, z, d, m, b = 1, holes = []) {
   })
   return mesh(geo, m, [0, 0, z - d / 2])
 }
-export function patch(n, k, get, m, uv) {
+export function patch(n, k, get, m, uv, bore) {
   const points = [],
     uvs = [],
     idx = []
@@ -190,7 +189,16 @@ export function patch(n, k, get, m, uv) {
       const p = get(u, v)
       points.push(...p)
       uvs.push(...(uv ? uv(u, v, p) : [u, v]))
-      if (i < n && j < k) idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1)
+      if (i === n || j === k) continue
+      if (bore) {
+        const [x, y, r] = bore
+        const corners = [p, get((i + 1) / n, v), get(u, (j + 1) / k), get((i + 1) / n, (j + 1) / k)]
+        const xs = corners.map((pt) => pt[0]),
+          ys = corners.map((pt) => pt[1])
+        if (Math.min(...xs) < x + r && Math.max(...xs) > x - r && Math.min(...ys) < y + r && Math.max(...ys) > y - r)
+          continue
+      }
+      idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1)
     }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
@@ -222,16 +230,26 @@ export function spline(list, t) {
     c = list[j + 1],
     d = list[Math.min(list.length - 1, j + 2)]
   return b.map(
-    (v, i) => v + 0.5 * f * (c[i] - a[i] + f * (2 * a[i] - 5 * v + 4 * c[i] - d[i] + f * (3 * (v - c[i]) + d[i] - a[i])))
+    (v, i) =>
+      v + 0.5 * f * (c[i] - a[i] + f * (2 * a[i] - 5 * v + 4 * c[i] - d[i] + f * (3 * (v - c[i]) + d[i] - a[i])))
   )
 }
-export function shell(sections, m, power = 0.52) {
-  const pow = (x) => Math.sign(x) * Math.pow(Math.abs(x), power)
-  const get = (u, v) => {
-    const [x, y, h, w] = spline(sections, u)
-    return [x, y + h * pow(Math.cos(v * tau)), w * pow(Math.sin(v * tau))]
-  }
-  patch(sections.length * 5, 48, get, m)
-  for (const u of [0, 1]) patch(48, 1, (v, f) => mid(get(u, v), [...spline(sections, u).slice(0, 2), 0], f), m)
-  return get
+// 軸穴を持つ円筒。軸を取り付ける場所には底面を張らない。
+export function bush(a, b, outer, inner, m, end = outer) {
+  const axis = vec(b).sub(vec(a))
+  const h = axis.length() / 2
+  const profile = [
+    [inner, -h],
+    [outer, -h],
+    [end, h],
+    [inner, h],
+    [inner, -h],
+  ]
+  const obj = lathe(profile, m, 48)
+  obj.position.copy(vec(mid(a, b)))
+  obj.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize())
+  return obj
+}
+export function hub(x, y, z, r, d, m, hole = 6) {
+  return bush([x, y, z - d / 2], [x, y, z + d / 2], r, hole, m)
 }

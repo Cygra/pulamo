@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { steps, visibleAt, attachment } from '../src/steps.js'
+import { steps, visibleAt } from '../src/steps.js'
 
 test('部組みと本体への取り付け順', () => {
   assert.equal(steps.length, 16)
@@ -17,7 +17,6 @@ test('部組みと本体への取り付け順', () => {
     const part = { step: first, code: first === 12 ? 'CW' : '' }
     assert.ok(visibleAt(part, first))
     assert.ok(visibleAt(part, installed))
-    assert.ok(attachment(part, installed))
     if (first > 1) assert.ok(!visibleAt(part, first - 1))
   }
   assert.equal(visibleAt({ step: 12, code: 'A5' }, 13), true)
@@ -55,7 +54,7 @@ test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000
       return { ok, code: p.userData.code, name: p.name, step: p.userData.step }
     })
   })
-  assert.equal(data.length, 102)
+  assert.equal(data.length, 104)
   assert.equal(new Set(data.map((p) => p.name)).size, data.length)
   for (const item of data) {
     assert.ok(item.ok, item.name)
@@ -75,6 +74,12 @@ test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000
   assert.match(await page.textContent('#hint'), /カウル/)
   await page.mouse.click(660, 393)
   await page.waitForSelector('#inspect:not([hidden])')
+  await page.click('#back')
+  await page.click('#parts')
+  await page.fill('#search input', 'CW')
+  await page.click('#list button')
+  assert.match(await page.textContent('#part-text'), /① ④ ⑫/)
+  assert.match(await page.textContent('#part-text'), /TS-45/)
   await page.click('#back')
   await page.click('#parts')
   await page.fill('#search input', 'C13')

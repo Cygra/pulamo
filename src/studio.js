@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { motorcycle } from './model/index.js'
-import { visibleAt, attachment } from './steps.js'
+import { visibleAt } from './steps.js'
+import { plan, applyPlan } from './motion.js'
 import { pi, tau } from './model/tools.js'
 
 function platform() {
@@ -77,6 +78,7 @@ export class Studio {
     const gl = renderer.getContext()
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
     const software = debug && /swiftshader|llvmpipe|software/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
+    this.software = software
     renderer.setPixelRatio(Math.min(software ? 1 : 2, window.devicePixelRatio || 1))
     renderer.toneMapping = T.NeutralToneMapping
     renderer.toneMappingExposure = 0.87
@@ -107,6 +109,7 @@ export class Studio {
     this.parts = this.bike.children
       .slice()
       .sort((a, b) => a.userData.step - b.userData.step || a.name.localeCompare(b.name, 'ja', { numeric: true }))
+    this.plans = Array.from({ length: 16 }, (_, i) => plan(this.parts, i + 1))
     this.table = platform()
     this.table.add(contact(0, 0.6, 0, 1340, 492, 0.36, 1.1), contact(0, 1, 0, 1070, 318, 0.26, 1.6))
     for (const [x, z] of [
@@ -162,11 +165,17 @@ export class Studio {
     this.renderer.render(scene, camera)
   }
   setupPaint() {
-    const colors = { A: 0xe1dbd0, B: 0x46464b, C: 0x49474b, D: 0xadb0b6, E: 0xc8c8cb, F: 0xc9d4db }
+    // ランナーの写真に合わせ、A と別体カウルは白、B・C は黒、E はメッキ、F は透明。
+    const colors = { A: 0xe9e6de, B: 0x222328, C: 0x222328, D: 0xadb0b6, E: 0xe0e4e9, F: 0xbcd1dc }
     for (const p of this.parts) {
       const { center, size, code } = p.userData
       const uniforms = {
         mould: { value: new T.Color(code === 'CW' ? colors.A : colors[code[0]] || 0x87858a) },
+        mouldFinish: {
+          value: new T.Vector3(
+            ...(code[0] === 'E' ? [0.92, 0.16, 1] : code[0] === 'F' ? [0.1, 0.14, 0.4] : [0, 0.45, 1])
+          ),
+        },
         paintLevel: { value: 2 },
         cutY: { value: new T.Vector2(center.y, Math.max(1, size.y)) },
         selectLevel: { value: 0 },
@@ -174,6 +183,7 @@ export class Studio {
       p.paint = uniforms
       for (const mesh of p.children) {
         const material = (mesh.material = mesh.material.clone())
+        if (code[0] === 'F') material.transparent = true
         material.onBeforeCompile = (shader) => {
           Object.assign(shader.uniforms, uniforms)
           shader.vertexShader =
@@ -182,6 +192,7 @@ export class Studio {
           shader.fragmentShader =
             `varying float partY;
 uniform vec3 mould;
+uniform vec3 mouldFinish;
 uniform vec2 cutY;
 uniform float paintLevel;
 uniform float selectLevel;
@@ -192,14 +203,15 @@ uniform float selectLevel;
                 `#include <map_fragment>
   float f = smoothstep(-0.06,0.06,paintLevel - (0.5+(partY-cutY.x)/cutY.y));
   diffuseColor.rgb = mix(mould,diffuseColor.rgb,f);
+  diffuseColor.a *= mix(mouldFinish.z,1.,f);
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(1.0,0.18,0.04),selectLevel*0.52);
 `
               )
               .replace(
                 '#include <metalnessmap_fragment>',
                 `#include <metalnessmap_fragment>
-  metalnessFactor *= f;
-  roughnessFactor = mix(.53,roughnessFactor,f);
+  metalnessFactor = mix(mouldFinish.x,metalnessFactor,f);
+  roughnessFactor = mix(mouldFinish.y,roughnessFactor,f);
   totalEmissiveRadiance += selectLevel*vec3(.62,.035,.005);
 `
               )
@@ -207,26 +219,25 @@ uniform float selectLevel;
       }
     }
   }
-  display({ mode, number, paint, spread, solo, compact }) {
+  display({ mode, number, paint, spread, solo, compact, topInset = 0 }) {
     const finished = mode === 'show' && !solo
     this.table.visible = this.shadow.visible = finished
     const bounds = new T.Box3(),
       box = new T.Box3()
     for (const p of this.parts) {
+      p.position.set(0, 0, 0)
+      p.quaternion.identity()
+      p.scale.setScalar(1)
+    }
+    if (!finished && !solo) applyPlan(this.plans[number - 1], 1 - spread)
+    for (const p of this.parts) {
       const data = p.userData
       p.visible = solo ? p === solo : finished || visibleAt(data, number)
       if (!p.visible) continue
       const current = !solo && !finished && data.step === number
-      p.paint.paintLevel.value = current && !['S', 'T', 'V'].includes(data.code[0]) ? paint : 2
-      p.position.set(0, 0, 0)
-      if (!solo && !finished) {
-        const offset = attachment(data, number)
-        if (current) p.position.copy(data.offset)
-        if (offset) p.position.set(...offset)
-        if (number === 9 && data.code === 'E1') p.position.z = Math.sign(data.center.z) * 125
-        p.position.multiplyScalar(spread)
-      }
-      box.setFromCenterAndSize(data.center.clone().add(p.position), data.size)
+      p.paint.paintLevel.value = current && (data.paints.length || data.marks.length) ? paint : 2
+      p.updateMatrix()
+      box.setFromCenterAndSize(data.center, data.size).applyMatrix4(p.matrix)
       bounds.union(box)
     }
     const size = bounds.getSize(new T.Vector3())
@@ -242,7 +253,12 @@ uniform float selectLevel;
       this.span = Math.max(diameter * 0.71, size.y + diameter * 0.22) * 1.22
       this.minWidth = diameter * 1.21
       if (compact) this.minWidth *= 0.94
-      this.span = Math.max(40, this.span)
+      // 単体では、計器盤を上からのぞき込む向きでも全体が入るよう対角長を確保。
+      this.span = Math.max(40, this.span, solo ? size.length() * 1.06 : 0)
+      if (compact && solo) {
+        this.offsetY = topInset / 2
+        this.span /= 1 - topInset
+      }
     }
   }
   pick(x, y) {

@@ -984,9 +984,19 @@ body.focus .guide {
     padding: 10px 12px;
     gap: 8px;
   }
-  #assembly,
-  #inspect {
+  #assembly {
     max-width: calc(100% - 105px);
+  }
+  #inspect:not([hidden]) {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 8px;
+    width: calc(100% - 2 * var(--gutter));
+    max-width: none;
+    align-items: start;
+  }
+  #part-text {
+    grid-area: 2 / 1 / auto / -1;
   }
   #assembly h2,
   #inspect h2 {
@@ -1008,9 +1018,16 @@ body.focus .guide {
     margin: 0 10px 0 0;
     gap: 5px;
     font-size: 11px;
+    letter-spacing: 0;
+    line-height: 1.65;
   }
   #back {
     margin: 0 0 12px;
+  }
+  #origin {
+    grid-area: 1 / 2;
+    justify-self: start;
+    margin: 0;
   }
   #part-text .brand {
     font-size: 12px;

@@ -1,3 +1,4 @@
+import { duration } from './motion.js'
 import { Studio } from './studio.js'
 import { icon } from './icons.js'
 import { steps, two } from './steps.js'
@@ -9,7 +10,32 @@ const canvas = $('#view'),
   drawer = $('#drawer'),
   slider = $('#slider'),
   hint = $('#hint')
-const state = { mode: 'show', number: 16, spin: true, playing: false, solo: null, clock: 0, phase: 2, paint: 2, spread: 0 }
+// 塗装色と、スライドマークとして印刷されている色を分ける。
+const paintRefs = new Map([
+  ['パールホワイト', 'TS-45'],
+  ['ブラック', 'X-1'],
+  ['ホワイト', 'X-2'],
+  ['ゴールド', 'TS-21'],
+  ['オレンジ', 'X-6'],
+  ['レッド', 'X-7'],
+  ['ガンメタル', 'X-10'],
+  ['クロームシルバー', 'X-11'],
+  ['セミグロスブラック', 'X-18'],
+  ['フラットブラック', 'XF-1'],
+  ['フラットアルミ', 'XF-16'],
+  ['メタリックグレイ', 'XF-56'],
+])
+const state = {
+  mode: 'show',
+  number: 16,
+  spin: true,
+  playing: false,
+  solo: null,
+  clock: 0,
+  phase: 2,
+  paint: 2,
+  spread: 0,
+}
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n))
 const ease = (x) => {
   x = clamp(x, 0, 1)
@@ -33,7 +59,12 @@ const stopHover = () => {
 }
 function updateModel() {
   if (!studio) return
-  studio.display({ ...state, compact: narrow.matches })
+  let topInset = 0
+  if (state.solo && narrow.matches) {
+    const rect = canvas.getBoundingClientRect()
+    topInset = clamp(($('#inspect').getBoundingClientRect().bottom - rect.top + 8) / Math.max(rect.height, 1), 0, 0.55)
+  }
+  studio.display({ ...state, compact: narrow.matches, topInset })
   dirty = true
 }
 function buttonIcon(id, name, title) {
@@ -57,7 +88,7 @@ function redraw() {
   $('#spin').setAttribute('aria-checked', spin)
   $$('nav button').forEach((b) => current(b, b.dataset.mode === mode, 'page'))
   if (solo) {
-    const { name, code, paints, step } = solo.userData
+    const { name, code, paints, step, marks, note } = solo.userData
     const colors = new Map(paints.map((k) => palette[k]).map(([n, c]) => [n, c]))
     const ref = /^[A-F]\d+$/.test(code) ? code : code + '（整理記号）'
     $('#part-text').innerHTML =
@@ -68,17 +99,27 @@ function redraw() {
       '</div><h2>' +
       name +
       '</h2>' +
+      (marks.length
+        ? '<p>スライドマーク ' + marks.map((i) => String.fromCharCode(0x245f + i)).join(' ') + '</p>'
+        : '') +
       Array.from(
         colors,
         ([n, c]) =>
-          '<p><span class="swatch" style="background:#' + c.toString(16).padStart(6, '0') + '"></span>' + n + '</p>'
-      ).join('')
+          '<p><span class="swatch" style="background:#' +
+          c.toString(16).padStart(6, '0') +
+          '"></span>' +
+          n +
+          (paintRefs.has(n) ? '　' + paintRefs.get(n) : '') +
+          '</p>'
+      ).join('') +
+      (note ? '<p>' + note + '</p>' : '')
   }
   const [title, desc] = steps[number - 1]
   $('#assembly .brand').textContent = 'STEP ' + two(number)
   $('#assembly h2').textContent = title
   $('#assembly p').textContent = desc
-  $('#step-parts span').textContent = '使用パーツ（' + studio.parts.filter((p) => p.userData.step === number).length + '）'
+  $('#step-parts span').textContent =
+    '使用パーツ（' + studio.parts.filter((p) => p.userData.step === number).length + '）'
   $('#counter').innerHTML = 'STEP ' + two(number) + ' <span>/ 16</span>'
   $('#caption').textContent = build ? title : '組み立て完了'
   $('#prev').disabled = build && number === 1
@@ -90,7 +131,11 @@ function redraw() {
     b.classList.toggle('done', i < number)
     current(b, i === number - 1, 'step')
   })
-  buttonIcon('#play', playing ? 'pause' : 'play', playing ? '一時停止' : build ? '組み立てを再生' : '最初から組み立てを再生')
+  buttonIcon(
+    '#play',
+    playing ? 'pause' : 'play',
+    playing ? '一時停止' : build ? '組み立てを再生' : '最初から組み立てを再生'
+  )
   updatePhase()
   updateModel()
 }
@@ -103,8 +148,20 @@ function updatePhase() {
 }
 function home() {
   if (!studio) return
-  studio.yaw = state.solo?.userData.center.z < 0 ? -2.55 : state.mode === 'show' ? 0.6 : 0.47
-  studio.pitch = state.mode === 'show' && !state.solo ? 0.168 : 0.235
+  const part = state.solo?.userData
+  studio.yaw = state.mode === 'show' ? 0.6 : [9, 13].includes(state.number) ? 2.65 : 0.47
+  studio.pitch = state.mode === 'show' ? 0.168 : 0.235
+  if (part) {
+    // ランプやプレートの裏面から表示を始めない。
+    studio.yaw = part.center.z < 0 ? 2.55 : 0.59
+    studio.pitch = 0.235
+    if (['D20', 'F4', 'F5', 'F7', 'A4'].includes(part.code)) studio.yaw = -1.38
+    if (['C1', 'E9', 'E12', 'F6', 'A2', 'CW'].includes(part.code)) studio.yaw = 1.19
+    if (['A7', 'B1'].includes(part.code)) {
+      studio.yaw = -1.38
+      studio.pitch = part.code === 'A7' ? 0.9 : 0.62
+    }
+  }
   studio.zoom = 1
   dirty = true
 }
@@ -138,7 +195,7 @@ function manualPhase(i) {
   stopHover()
   state.playing = false
   state.phase = i
-  state.clock = [0, 2.65, 5.2][i]
+  state.clock = [0, 2.65, 3.52 + duration(state.number)][i]
   motion = { fromPaint: clamp(state.paint, -0.1, 1.1), fromSpread: state.spread, target: i, time: 0 }
   redraw()
 }
@@ -147,14 +204,22 @@ function play() {
   if (state.mode !== 'build') return go('build', 1, true)
   if (state.solo) return go('build', state.number, true)
   stopHover()
+  if (motion) {
+    // 手動で途中まで進めた姿勢から同じ経路をたどる。
+    state.clock =
+      state.spread < 1 ? 3.52 + (1 - state.spread) * duration(state.number) : 1.45 + (1.24 * (state.paint + 0.1)) / 1.2
+  }
   motion = null
   state.playing = !state.playing
   redraw()
 }
 function advance(dt) {
+  // 低速なソフトウェア描画でも、各段階の待ち時間が引き延ばされないようにする。
+  const elapsed = Math.min(dt, studio.software ? 0.55 : 0.12)
   if (state.playing) {
-    state.clock += Math.min(dt, 1.35)
-    if (state.clock >= 6.4) {
+    const seconds = duration(state.number)
+    state.clock += elapsed
+    if (state.clock >= 4.82 + seconds) {
       if (state.number === 16) go('show')
       else go('build', state.number + 1, true)
       return
@@ -168,15 +233,23 @@ function advance(dt) {
     const lastPaint = state.paint,
       lastSpread = state.spread
     state.paint = ease((t - 1.45) / 1.24) * 1.2 - 0.1
-    state.spread = 1 - ease((t - 3.52) / 1.53)
+    state.spread = 1 - clamp((t - 3.52) / seconds, 0, 1)
     if (state.paint !== lastPaint || state.spread !== lastSpread) updateModel()
   } else if (motion) {
-    motion.time += dt
+    motion.time += elapsed
     const { target, fromPaint, fromSpread, time } = motion
-    const f = ease(time / 0.84)
-    state.paint = fromPaint + ((target ? 1.1 : -0.1) - fromPaint) * f
-    state.spread = fromSpread + ((target === 2 ? 0 : 1) - fromSpread) * f
-    if (f === 1) motion = null
+    const distance = Math.abs((target === 2 ? 0 : 1) - fromSpread)
+    // パーツから完成へ飛ぶ場合も塗装を終えてから動かし、逆再生では先に分解する。
+    const toPaint = target ? 1.1 : -0.1
+    const paintSeconds = (0.84 * Math.abs(toPaint - fromPaint)) / 1.2
+    const moveSeconds = duration(state.number) * distance
+    const paintTime = time - (target === 0 ? moveSeconds : 0)
+    const moveTime = time - (target === 2 ? paintSeconds : 0)
+    const paintPart = paintSeconds ? ease(paintTime / paintSeconds) : 1
+    const movePart = moveSeconds ? clamp(moveTime / moveSeconds, 0, 1) : 1
+    state.paint = fromPaint + (toPaint - fromPaint) * paintPart
+    state.spread = fromSpread + ((target === 2 ? 0 : 1) - fromSpread) * movePart
+    if (paintPart === 1 && movePart === 1) motion = null
     updateModel()
   }
 }
@@ -355,7 +428,9 @@ function showList(parts) {
   list.replaceChildren()
   const q = term.value.trim().normalize('NFKC').toLowerCase()
   const rows = parts
-    ? studio.parts.filter((p) => (!filter.value || p.userData.step === +filter.value) && p.name.toLowerCase().includes(q))
+    ? studio.parts.filter(
+        (p) => (!filter.value || p.userData.step === +filter.value) && p.name.toLowerCase().includes(q)
+      )
     : steps
   $('#drawer-title').textContent = parts ? 'パーツ一覧（' + rows.length + '）' : '組み立て工程'
   rows.forEach((item, i) => {
