@@ -31,7 +31,7 @@ export const palette = {
   glass: ['クリヤー', 0xd5efff, 0.22, 0.14, 0.29],
   mirror: ['クロームシルバー', 0xe3ebf6, 0.96, 0.1],
   decal: ['スライドマーク', 0xffffff, 0.21, 0.34],
-  raw: ['成形色', 0xd2cfc8, 0.04, 0.51],
+  raw: ['成形色', 0xe9e6de, 0, 0.45],
   darkraw: ['成形色', 0x56555a, 0.06, 0.54],
   clear: ['透明部品', 0xe3ebf3, 0.1, 0.2, 0.48],
 }

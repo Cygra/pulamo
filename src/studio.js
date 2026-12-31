@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { motorcycle } from './model/index.js'
 import { visibleAt } from './steps.js'
 import { plan, applyPlan } from './motion.js'
-import { pi, tau } from './model/tools.js'
+import { palette, pi, tau } from './model/tools.js'
 
 function platform() {
   const table = new T.Group()
@@ -166,7 +166,7 @@ export class Studio {
   }
   setupPaint() {
     // ランナーの写真に合わせ、A と別体カウルは白、B・C は黒、E はメッキ、F は透明。
-    const colors = { A: 0xe9e6de, B: 0x222328, C: 0x222328, D: 0xadb0b6, E: 0xe0e4e9, F: 0xbcd1dc }
+    const colors = { A: palette.raw[1], B: 0x222328, C: 0x222328, D: 0xadb0b6, E: 0xe0e4e9, F: 0xbcd1dc }
     for (const p of this.parts) {
       const { center, size, code } = p.userData
       const uniforms = {

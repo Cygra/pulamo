@@ -1,5 +1,8 @@
+import { BackSide, FrontSide } from 'three'
 import {
   part,
+  mat,
+  mesh,
   plate,
   group,
   box,
@@ -215,7 +218,13 @@ function rearBody(s) {
     },
     'pearl'
   )
-  patch(56, 24, fn, paint, (u, v, [x, y]) => [(x - 70) / 340, (y - 273) / 174])
+  // 曲面の法線は左右とも +Z。A6 は表、A5 は裏が車体の外側になる。
+  // 同じ輪郭を片面ずつ描き、内側には塗装もマークも付けない。
+  paint.side = s > 0 ? FrontSide : BackSide
+  const inside = mat('raw').clone()
+  inside.side = s > 0 ? BackSide : FrontSide
+  const panel = patch(56, 24, fn, paint, (u, v, [x, y]) => [(x - 70) / 340, (y - 273) / 174])
+  mesh(panel.geometry.clone(), inside)
   for (const v of [0, 1]) {
     lip(fn, v, 1.9, 'pearl')
     patch(
@@ -225,7 +234,7 @@ function rearBody(s) {
         const [x, y, z] = fn(u, v)
         return [x, y + t * (v ? -3 : 3), z - s * t * 6]
       },
-      'pearl'
+      'raw'
     )
   }
   lip((u) => fn(0, u), 0, 2.2, 'pearl')
@@ -234,8 +243,8 @@ function rearBody(s) {
     [256, 391, 95],
     [362, 407, 94],
   ]) {
-    bar([x, y, z * s], [x, y, (x < 300 ? 116 : 111) * s], 5, 'pearl')
-    disc(x, y, s * 99, 7, 6, 'pearl')
+    bar([x, y, z * s], [x, y, (x < 300 ? 116 : 111) * s], 5, 'raw')
+    disc(x, y, s * 99, 7, 6, 'raw')
   }
 }
 function tail() {

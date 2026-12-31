@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, BoxGeometry, Mesh, Vector3, Group } from 'three'
+import { Box3, BoxGeometry, Mesh, Vector3, Group, Raycaster } from 'three'
 import { motorcycle } from '../src/model/index.js'
 import { face } from '../src/model/fairing.js'
 import { plan, applyPlan } from '../src/motion.js'
@@ -62,6 +62,27 @@ test('塗装の指示は台紙と表示用の反射材質から独立してい�
   assert.deepEqual(finishes.get('C6').paints, ['satin'])
   assert.deepEqual(finishes.get('CW').paints, ['pearl', 'satin'])
   for (const code of ['F1', 'F3', 'F4', 'F5']) assert.deepEqual(finishes.get(code).paints, ['amber'])
+})
+
+test('A5・A6 のマーク面は左右とも車体の外側だけを向き、裏面とボスは成形色のまま', () => {
+  for (const [code, side, mark] of [
+    ['A5', -1, 5],
+    ['A6', 1, 2],
+  ]) {
+    const panel = parts.find((p) => p.userData.code === code)
+    assert.deepEqual(panel.userData.marks, [mark])
+    panel.updateMatrixWorld()
+    const view = (x, y, sign) => {
+      const ray = new Raycaster(new Vector3(x, y, 200 * sign), new Vector3(0, 0, -sign))
+      return ray.intersectObject(panel).map((hit) => hit.object.material)
+    }
+    for (const [x, y] of [[209, 345], [256, 391], [362, 407]]) {
+      assert.equal(view(x, y, side)[0].name, palette.pearl[0], code)
+      const interior = view(x, y, -side)
+      assert.ok(interior.length > 0, code)
+      assert.ok(interior.every((m) => m.name === palette.raw[0] && !m.map), code)
+    }
+  }
 })
 
 test('完成時の全組み合わせと全16工程の連続した移動区間に干渉がない', () => {

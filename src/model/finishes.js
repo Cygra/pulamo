@@ -46,7 +46,8 @@ const guide = [
   // p.6 外装。F6 の縦筋も透明成形の一部。
   ['CW', 'pearl satin', '内側はセミグロスブラック。'],
   ['A1 A2', 'pearl satin'],
-  ['A4 A5 A6', 'pearl'],
+  ['A4', 'pearl'],
+  ['A5 A6', 'pearl', '塗装とマークは外側のみ。内側は成形色のまま。'],
   ['B3 B4', 'satin silver'],
   ['F1 F3', 'amber', 'レンズの内側を塗装。'],
   ['F2', 'flat', '透明部品の縁だけを塗装。'],
