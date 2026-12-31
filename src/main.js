@@ -1,3 +1,4 @@
+import { variant } from './catalog.js'
 import { duration as bikeDuration } from './motion.js'
 import { Studio } from './studio.js'
 import { icon } from './icons.js'
@@ -10,10 +11,10 @@ import { workingParts } from './kotetsu/index.js'
 const $ = (s) => document.querySelector(s)
 const $$ = (s) => Array.from(document.querySelectorAll(s))
 const truck = $('#models').value === '06837'
-const steps = truck ? truckSteps : bikeSteps
+const steps = variant ? variant.steps : truck ? truckSteps : bikeSteps
 const total = steps.length
 function duration(n) {
-  if (!truck) return bikeDuration(n)
+  if (!truck && !variant) return bikeDuration(n)
   const last = studio.plans[n - 1].at(-1)
   return Math.max(1.8, last.start + last.seconds)
 }
@@ -25,22 +26,24 @@ const canvas = $('#view'),
   hint = $('#hint')
 // 塗装色と、スライドマークとして印刷されている色を分ける。
 slider.max = total
-const paintRefs = truck
-  ? truckRefs
-  : new Map([
-      ['パールホワイト', 'TS-45'],
-      ['ブラック', 'X-1'],
-      ['ホワイト', 'X-2'],
-      ['ゴールド', 'TS-21'],
-      ['オレンジ', 'X-6'],
-      ['レッド', 'X-7'],
-      ['ガンメタル', 'X-10'],
-      ['クロームシルバー', 'X-11'],
-      ['セミグロスブラック', 'X-18'],
-      ['フラットブラック', 'XF-1'],
-      ['フラットアルミ', 'XF-16'],
-      ['メタリックグレイ', 'XF-56'],
-    ])
+const paintRefs = variant
+  ? variant.paintRefs
+  : truck
+    ? truckRefs
+    : new Map([
+        ['パールホワイト', 'TS-45'],
+        ['ブラック', 'X-1'],
+        ['ホワイト', 'X-2'],
+        ['ゴールド', 'TS-21'],
+        ['オレンジ', 'X-6'],
+        ['レッド', 'X-7'],
+        ['ガンメタル', 'X-10'],
+        ['クロームシルバー', 'X-11'],
+        ['セミグロスブラック', 'X-18'],
+        ['フラットブラック', 'XF-1'],
+        ['フラットアルミ', 'XF-16'],
+        ['メタリックグレイ', 'XF-56'],
+      ])
 const state = {
   mode: 'show',
   number: total,
@@ -106,7 +109,11 @@ function redraw() {
   if (solo) {
     const { name, code, paints, step, marks, note } = solo.userData
     const colors = new Map(paints.map((k) => palette[k]).map(([n, c]) => [n, c]))
-    const customCode = truck ? /^(CAB|BED|TY|WH\d|PC|RV|AX62|RUB|ML-.)$/.test(code) : !/^[A-F]\d+$/.test(code)
+    const customCode = variant
+      ? variant.customCode?.(code)
+      : truck
+        ? /^(CAB|BED|TY|WH\d|PC|RV|AX62|RUB|ML-.)$/.test(code)
+        : !/^[A-F]\d+$/.test(code)
     const ref = customCode ? code + '（整理記号）' : code
     $('#part-text').innerHTML =
       '<div class="brand">' +
@@ -118,7 +125,7 @@ function redraw() {
       '</h2>' +
       (marks.length
         ? '<p>スライドマーク ' +
-          marks.map((i) => (truck ? 'D' + i : String.fromCharCode(0x245f + i))).join(' ') +
+          marks.map((i) => (truck || variant ? 'D' + i : String.fromCharCode(0x245f + i))).join(' ') +
           '</p>'
         : '') +
       Array.from(
@@ -141,9 +148,14 @@ function redraw() {
   $('#assembly .brand').textContent = 'STEP ' + two(number)
   $('#assembly h2').textContent = title
   $('#assembly p').textContent = desc
-  const set = truck ? workingParts(studio.parts, number) : studio.parts.filter((p) => p.userData.step === number)
-  $('#step-parts span').textContent =
-    (set[0].userData.step === number ? '使用パーツ' : '取付パーツ') + '（' + set.length + '）'
+  const set = variant
+    ? variant.workingParts(studio.parts, number)
+    : truck
+      ? workingParts(studio.parts, number)
+      : studio.parts.filter((p) => p.userData.step === number)
+  const fresh = set.some((p) => p.userData.step === number)
+  if (variant) $('#finish-label').textContent = variant.finishLabels?.[number] || (fresh ? '塗装' : '塗装済み')
+  $('#step-parts span').textContent = (fresh ? '使用パーツ' : '取付パーツ') + '（' + set.length + '）'
   $('#counter').innerHTML = 'STEP ' + two(number) + ' <span>/ ' + total + '</span>'
   $('#caption').textContent = build ? title : '組み立て完了'
   $('#prev').disabled = build && number === 1
@@ -207,6 +219,16 @@ function home() {
       else if (part.lamp === 'sign' || part.center.x < -178) studio.yaw = 1.23
       studio.pitch = 0.27
     }
+  }
+  if (variant) {
+    const { yaw, pitch } = variant.view
+    const angle = part
+      ? (part.angle ?? [part.center.z < 0 ? 2.6 : 0.54, 0.25])
+      : state.mode === 'show'
+        ? [yaw, pitch]
+        : (variant.angles?.[state.number] ?? [0.52, 0.28])
+    studio.yaw = angle[0]
+    studio.pitch = angle[1]
   }
   studio.zoom = 1
   studio.pan.set(0, 0)
@@ -502,7 +524,10 @@ function showList(parts) {
   const list = $('#list')
   list.replaceChildren()
   const q = term.value.trim().normalize('NFKC').toLowerCase()
-  const included = truck && filter.value ? new Set(workingParts(studio.parts, +filter.value)) : null
+  const included =
+    (truck || variant) && filter.value
+      ? new Set((variant?.workingParts ?? workingParts)(studio.parts, +filter.value))
+      : null
   const rows = parts
     ? studio.parts.filter(
         (p) =>
@@ -551,9 +576,9 @@ $$('dialog').forEach((d) => {
   }
 })
 try {
-  studio = new Studio(canvas, truck)
+  studio = new Studio(canvas, variant || truck)
   studio.resize()
-  if (truck) home()
+  if (truck || variant) home()
   $('#kitCount').textContent = studio.parts.length
   new ResizeObserver(() => {
     updateModel()

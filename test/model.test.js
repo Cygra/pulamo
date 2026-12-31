@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { kits } from '../src/collection.js'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { steps, visibleAt } from '../src/steps.js'
@@ -34,6 +35,7 @@ async function openPage(t, query = '', deviceScaleFactor = 0.5) {
   })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor })
+  page.setDefaultTimeout(75000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -51,30 +53,34 @@ async function stopRotation(page) {
 test('図鑑の全モデル・箱絵の切り替えとモバイル表示', async (t) => {
   const { page, errors } = await openPage(t)
   const cards = page.locator('#cards a')
-  assert.equal(await cards.count(), 2)
+  assert.equal(await cards.count(), 8)
   assert.equal(await page.locator('canvas').count(), 0)
-  assert.deepEqual(await cards.evaluateAll((links) => links.map((a) => a.search)), ['?kit=cx500', '?kit=06837'])
+  assert.deepEqual(
+    await cards.evaluateAll((links) => links.map((a) => a.search)),
+    ['cx500', '06837', '14144', '66008', '20510', '40123', '14070', '21518'].map((id) => '?kit=' + id)
+  )
   assert.match(await cards.first().textContent(), /CX500 TURBO/)
-  assert.match(await cards.last().textContent(), /虎鐵 KOTETSU/)
+  assert.match(await cards.nth(1).textContent(), /虎鐵 KOTETSU/)
   assert.deepEqual(await cards.locator('.card-meta strong').allTextContents(), [
     String(steps.length),
     '104',
     String(truckSteps.length),
     '288',
+    ...kits.slice(2).flatMap((k) => [String(k.steps), String(k.parts)]),
   ])
   const checkCovers = async (ext) => {
     const images = await cards.locator('img').evaluateAll(async (images) => {
       await Promise.all(images.map((img) => img.decode()))
       return images.map((img) => img.currentSrc)
     })
-    assert.equal(images.length, 2)
+    assert.equal(images.length, 8)
     assert.ok(images.every((url) => url.endsWith(ext)))
   }
   await checkCovers('.webp')
   const resources = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name))
   assert.ok(!resources.some((url) => /\/(three|studio\.js|main\.js)|\.jpg$/.test(url)))
   const first = await cards.first().boundingBox()
-  assert.equal(first.y, (await cards.last().boundingBox()).y)
+  assert.equal(first.y, (await cards.nth(1).boundingBox()).y)
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
@@ -89,12 +95,13 @@ test('図鑑の全モデル・箱絵の切り替えとモバイル表示', async
   await page.keyboard.press('Escape')
   assert.ok(await page.isHidden('#guide'))
   await page.goto(new URL('?kit=unknown', page.url()).href)
-  assert.equal(await cards.count(), 2)
+  assert.equal(await cards.count(), 8)
   assert.deepEqual(errors, [])
 })
 
-test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000 }, async (t) => {
-  const { page, errors } = await openPage(t)
+test('全パーツの形状と工程、ブラウザー操作', { timeout: 360000 }, async (t) => {
+  // ソフトウェア描画時のピクセル数を抑える。操作位置は 1440 × 900 の CSS 座標で検証する。
+  const { page, errors } = await openPage(t, '', 0.32)
   await page.click('#cards a[href="?kit=cx500"]')
   await stopRotation(page)
   assert.equal(await page.inputValue('#models'), 'cx500')
@@ -200,7 +207,7 @@ test('全パーツの形状と工程、ブラウザー操作', { timeout: 210000
   assert.deepEqual(errors, [])
 })
 
-test('虎鐵の工程・部品検索・連結から完成展示、モデル切替', { timeout: 150000 }, async (t) => {
+test('虎鐵の工程・部品検索・連結から完成展示、モデル切替', { timeout: 240000 }, async (t) => {
   const { page, errors } = await openPage(t, '?kit=06837', 0.35)
   await stopRotation(page)
   assert.equal(await page.inputValue('#models'), '06837')
@@ -264,4 +271,70 @@ test('虎鐵の工程・部品検索・連結から完成展示、モデル切�
   await page.waitForSelector('#home')
   assert.equal(new URL(page.url()).search, '')
   assert.deepEqual(errors, [])
+})
+
+test('追加 6 キットの展示、塗装、単体表示、資料、スマートフォン幅', { timeout: 480000 }, async (t) => {
+  const { page, errors } = await openPage(t, '', 0.32)
+  page.setDefaultTimeout(85000)
+  const click = (sel) =>
+    page
+      .locator(sel)
+      .first()
+      .evaluate((b) => b.click())
+  for (const k of kits.slice(2)) {
+    await page.goto(new URL('?kit=' + (k.id === '40123' ? 'HA' : '') + k.id, page.url()).href)
+    await stopRotation(page)
+    assert.equal(await page.inputValue('#models'), k.id)
+    assert.equal(await page.textContent('#kitCount'), String(k.parts))
+    assert.equal(await page.locator('#stops button').count(), k.steps)
+    assert.equal(await page.locator('#effects button').count(), k.id === '40123' ? 3 : 7)
+    await click('[data-effect=headlight]')
+    await click('[data-effect=smoke]')
+    await page.waitForSelector('.stage.lights-on')
+    await click('#parts')
+    assert.equal(await page.locator('#list button').count(), k.parts)
+    await click('#list button')
+    assert.ok(await page.isVisible('#inspect'))
+    await click('#origin')
+    assert.equal(await page.inputValue('#slider'), '1')
+    const visits = await page.evaluate(() =>
+      [...document.querySelectorAll('#stops button')].map((b) => {
+        b.click()
+        const heading = document.querySelector('#assembly h2').textContent
+        const count = document.querySelector('#step-parts span').textContent
+        const phases = [...document.querySelectorAll('#phases button')].map((btn) => {
+          btn.click()
+          return document.querySelector('#phases [aria-current]').textContent
+        })
+        return { heading, count, phases }
+      })
+    )
+    const kit = await import('../src/kits/' + k.id + '/index.js')
+    assert.deepEqual(
+      visits.map((v) => v.heading),
+      kit.steps.map(([title]) => title)
+    )
+    for (const v of visits) {
+      assert.match(v.count, /（[1-9]\d*）/)
+      assert.deepEqual(v.phases, ['パーツ', v.count.startsWith('使用') ? '塗装' : '塗装済み', '組み立て'])
+    }
+    await click('#phases button:nth-child(2)')
+    await click('#phases button:nth-child(3)')
+    await page.setViewportSize({ width: 375, height: 812 })
+    await click('#stops button:last-child')
+    assert.equal(await page.inputValue('#slider'), String(k.steps))
+    await click('#next')
+    assert.equal(await page.locator('[data-effect=smoke]').getAttribute('aria-pressed'), 'true')
+    await click('nav [data-mode=info]')
+    assert.ok((await page.locator('#kit footer a[target="_blank"]').count()) >= 2)
+    assert.ok(
+      await page.locator('#boxart img').evaluate(async (i) => {
+        await i.decode()
+        return i.naturalWidth >= 650
+      })
+    )
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375, k.id)
+    await page.setViewportSize({ width: 1240, height: 850 })
+    assert.deepEqual(errors, [], k.id)
+  }
 })

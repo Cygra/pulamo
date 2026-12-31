@@ -97,20 +97,22 @@ function headlightBeam(origin) {
 function exhaustSmoke(truck) {
   const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1))
   geometry.instanceCount = 80
-  const axis = truck ? new T.Vector3(0, 1, 0) : new T.Vector3(Math.cos(muffler.angle), Math.sin(muffler.angle), 0)
+  const axis = truck
+    ? (truck.axis ?? new T.Vector3(0, 1, 0))
+    : new T.Vector3(Math.cos(muffler.angle), Math.sin(muffler.angle), 0)
   const outlets = truck ? truck.outlets : sides.map((s) => vec(muffler.origin(s)).addScaledVector(axis, muffler.end))
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    defines: { PARTICLES: geometry.instanceCount },
+    defines: { PARTICLES: geometry.instanceCount, OUTLETS: outlets.length },
     uniforms: { time: { value: 0 }, outlets: { value: outlets }, axis: { value: axis }, lighting: { value: 1 } },
     vertexShader: `
       uniform float time;
-      uniform vec3 outlets[2], axis;
+      uniform vec3 outlets[OUTLETS], axis;
       varying vec2 vUv;
       varying float opacity;
       void main() {
-        int side = gl_InstanceID % 2;
+        int side = gl_InstanceID % OUTLETS;
         float id = float(gl_InstanceID);
         float age = time / 2.2 - id / float(PARTICLES);
         float t = fract(age);

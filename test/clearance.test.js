@@ -103,6 +103,8 @@ test('表面に交差がない場合も、閉じた箱の中に埋まった別�
   const { collisions, unseparated } = audit(pieces, [])
   assert.deepEqual(collisions, [])
   assert.deepEqual(unseparated, ['1 / 0'])
+  const diagonal = audit(pieces, [], { separationAxes: [[1, -1, 0], [-1, 1, -1]] })
+  assert.deepEqual(diagonal.unseparated, ['1 / 0'])
 })
 
 test('検査器は両端が離れたまま薄板を横切る移動と回転を検出する', () => {

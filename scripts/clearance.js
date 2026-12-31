@@ -136,13 +136,15 @@ function sweep(a, b, start, end, pivot, inverse, depth = 0) {
 // 2 点だけを取り出し、包囲箱が完全に離れるまで交差せずに移動できることを調べる。
 // この補助検査の方向は実際に画面で再生する取付方向とは独立。
 const directions = [...axes, new Vector3(...stem(0, 1)).sub(new Vector3(...stem(0, 0))).normalize()]
-function separable(a, b, rest, origin, identity) {
+function separable(a, b, rest, origin, identity, candidates) {
   const extent = a.half.clone().add(b.half)
   const offset = a.center.clone().sub(b.center)
   const exits = []
-  for (const axis of directions) {
+  for (const axis of candidates) {
+    // 箱の投影半径は、軸の各成分が負でも短くならない。
+    const radius = extent.x * Math.abs(axis.x) + extent.y * Math.abs(axis.y) + extent.z * Math.abs(axis.z)
     for (const sign of [-1, 1]) {
-      const d = extent.dot(axis) - sign * offset.dot(axis)
+      const d = radius - sign * offset.dot(axis)
       if (d < -eps) return true
       exits.push({ d, end: [...axis.clone().multiplyScalar(sign * (d + 2 * eps)), 0] })
     }
@@ -153,6 +155,7 @@ function separable(a, b, rest, origin, identity) {
 
 export function audit(parts, steps = Array.from({ length: 16 }, (_, i) => i + 1), assembly = { visibleAt, plan }) {
   const trees = new Map(parts.map((p) => [p, geometry(p)]))
+  const candidates = directions.concat((assembly.separationAxes ?? []).map((v) => new Vector3(...v).normalize()))
   const collisions = []
   const unseparated = []
   let pairs = 0,
@@ -169,7 +172,7 @@ export function audit(parts, steps = Array.from({ length: 16 }, (_, i) => i + 1)
       const a = trees.get(p),
         b = trees.get(q)
       if (sweep(a, b, rest, rest, origin, identity)) collisions.push('完成 ' + p.name + ' / ' + q.name)
-      else if (!separable(a, b, rest, origin, identity)) unseparated.push(p.name + ' / ' + q.name)
+      else if (!separable(a, b, rest, origin, identity, candidates)) unseparated.push(p.name + ' / ' + q.name)
     }
   for (const n of steps) {
     const visible = parts.filter((p) => assembly.visibleAt(p.userData, n))

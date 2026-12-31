@@ -72,7 +72,9 @@ function contact(x, y, z, a, b, opacity, hardness = 1) {
 }
 
 export class Studio {
-  constructor(canvas, truck = false) {
+  constructor(canvas, selection = false, { fullLighting = false } = {}) {
+    const truck = selection === true
+    const kit = (this.kit = typeof selection === 'object' ? selection : null)
     this.canvas = canvas
     const renderer = (this.renderer = new T.WebGLRenderer({
       canvas,
@@ -92,7 +94,9 @@ export class Studio {
     const scene = (this.scene = new T.Scene())
     const generator = new T.PMREMGenerator(renderer)
     const room = new RoomEnvironment()
-    scene.environment = generator.fromScene(room, 0.035).texture
+    // ソフトウェア描画時は室内の反射マップだけを小さくし、パーツの形状は保つ。
+    const size = software && !fullLighting ? 128 : 256
+    scene.environment = generator.fromScene(room, 0.035, 0.1, 100, { size }).texture
     room.dispose()
     generator.dispose()
     const fill = new T.HemisphereLight(0xfffaff, 0xf3eff1)
@@ -118,26 +122,28 @@ export class Studio {
     }
     this.stage = new T.Group()
     this.truck = truck
-    this.scale = truck ? 3.25 : 1
-    this.visibleAt = truck ? truckVisibleAt : visibleAt
-    const vehicle = truck ? kotetsu() : motorcycle()
+    this.scale = kit ? kit.view.scale : truck ? 3.25 : 1
+    this.visibleAt = kit ? kit.visibleAt : truck ? truckVisibleAt : visibleAt
+    const vehicle = kit ? kit.build() : truck ? kotetsu() : motorcycle()
     vehicle.scale.setScalar(this.scale)
     this.parts = vehicle.children
       .slice()
       .sort((a, b) => a.userData.step - b.userData.step || a.name.localeCompare(b.name, 'ja', { numeric: true }))
-    this.plans = Array.from({ length: truck ? inputs.length : 16 }, (_, i) =>
-      (truck ? truckPlan : plan)(this.parts, i + 1)
+    this.plans = Array.from({ length: kit ? kit.steps.length : truck ? inputs.length : 16 }, (_, i) =>
+      (kit ? kit.plan : truck ? truckPlan : plan)(this.parts, i + 1)
     )
     this.table = platform()
     this.table.add(contact(0, 0.6, 0, 1340, 492, 0.36, 1.1), contact(0, 1, 0, 1070, 318, 0.26, 1.6))
-    for (const [x, z] of truck
-      ? wheelX.flatMap((x) => [-96, 96].map((z) => [x * this.scale, z]))
-      : [
-          [-414, 0],
-          [405, 0],
-          [109, 82],
-          [109, -82],
-        ]) {
+    for (const [x, z] of kit
+      ? kit.view.contacts.map(([x, z]) => [x * this.scale, z * this.scale])
+      : truck
+        ? wheelX.flatMap((x) => [-96, 96].map((z) => [x * this.scale, z]))
+        : [
+            [-414, 0],
+            [405, 0],
+            [109, 82],
+            [109, -82],
+          ]) {
       this.table.add(contact(x, 1, z, 262, 122, 0.58), contact(x, 1, z, 144, 74, 0.85))
     }
     this.shadow = contact(0, -54, 0, 1680, 1680, 0.6, 7)
@@ -156,7 +162,11 @@ export class Studio {
         part.cut = machining(part)
         if (part.cut) part.add(part.cut.stock)
       }
-    this.effects = new VehicleEffects(this.stage, this.parts, truck ? truckEffects(this.scale) : null)
+    this.effects = new VehicleEffects(
+      this.stage,
+      this.parts,
+      kit ? kit.effects(this.scale) : truck ? truckEffects(this.scale) : null
+    )
     this.setLighting(1)
     this.yaw = 0.59
     this.pitch = 0.167
@@ -226,6 +236,8 @@ export class Studio {
       p.paint = uniforms
       for (const mesh of p.children) {
         const material = (mesh.material = mesh.material.clone())
+        if (this.kit && material.map && material.name === palette.decal[0])
+          material.userData.decalStep ??= p.userData.step
         if (mould ? mould[3] < 1 : code[0] === 'F') material.transparent = true
         material.onBeforeCompile = (shader) => {
           Object.assign(shader.uniforms, uniforms)
@@ -284,7 +296,7 @@ uniform float lacquer;
       if (!p.visible) continue
       const current = !solo && !finished && data.step === number
       p.paint.paintLevel.value = current && (data.paints.length || data.marks.length) ? paint : 2
-      if (this.truck) {
+      if (this.truck || this.kit) {
         if (p.cut)
           p.cut.stock.visible = !finished && !solo && (number < p.cut.cutAt || (number === p.cut.cutAt && paint < 0))
         for (const mesh of p.children) {
@@ -305,7 +317,13 @@ uniform float lacquer;
     const size = bounds.getSize(new T.Vector3())
     bounds.getCenter(this.center)
     this.offsetY = compact ? 0.025 : 0
-    if (finished) {
+    if (finished && this.kit) {
+      const { centerY, span } = this.kit.view
+      this.center.set(0, centerY, 0)
+      this.span = span
+      this.minWidth = compact ? 1470 : 1530
+      this.offsetY = compact ? 0.02 : 0
+    } else if (finished) {
       this.center.set(0, this.truck ? 173 : 304, 0)
       this.span = this.truck ? 945 : 1200
       this.minWidth = this.truck ? (compact ? 1450 : 1530) : compact ? 1510 : 1570
@@ -316,7 +334,7 @@ uniform float lacquer;
       this.minWidth = diameter * 1.21
       if (compact) this.minWidth *= 0.94
       // 単体では、計器盤を上からのぞき込む向きでも全体が入るよう対角長を確保。
-      this.span = Math.max(this.truck ? 9 : 40, this.span, solo ? size.length() * 1.06 : 0)
+      this.span = Math.max(this.kit ? 6 : this.truck ? 9 : 40, this.span, solo ? size.length() * 1.06 : 0)
       if (compact && solo) {
         this.offsetY = topInset / 2
         this.span /= 1 - topInset

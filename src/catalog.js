@@ -1,40 +1,14 @@
 import { icon } from './icons.js'
 
-const kits = [
-  {
-    id: 'cx500',
-    slug: 'cx500',
-    brand: 'HONDA',
-    model: 'CX500',
-    accent: 'TURBO',
-    title: 'Honda CX500 ターボ',
-    maker: 'タミヤ',
-    series: '1/12 オートバイシリーズ No.16',
-    steps: 16,
-    parts: 104,
-    box: './package.jpg',
-    description:
-      'タミヤ 1/12 Honda CX500 ターボを3Dで鑑賞。パーツの塗装から組み立てまで、説明書に沿った全16工程を追体験できます。',
-  },
-  {
-    id: '06837',
-    slug: 'kotetsu',
-    brand: 'AOSHIMA',
-    model: '虎鐵',
-    accent: 'KOTETSU',
-    title: '虎鐵 KOTETSU',
-    maker: 'アオシマ',
-    series: '1/32 ザ☆デコトラ No.4',
-    steps: 29,
-    parts: 288,
-    box: './kotetsu.jpg',
-    description: 'アオシマ 1/32 虎鐵。牽引車と平箱トレーラーを全 29 工程で組み立てる 3D 展示です。',
-  },
-]
+import { kits } from './collection.js'
+import { describe } from './kits/info.js'
+
+const loaders = import.meta.glob('./kits/*/index.js')
+export let variant
 
 const $ = (selector) => document.querySelector(selector)
 const number = (index) => String(index + 1).padStart(2, '0')
-const name = (kit) => `${kit.model} <em>${kit.accent}</em>`
+const name = (kit) => (kit.accent ? `${kit.model} <em>${kit.accent}</em>` : kit.model)
 const series = (kit) => `${kit.maker} <b></b> ${kit.series}`
 const preview = (kit) => `./models/${kit.slug}.webp`
 
@@ -80,14 +54,23 @@ function showCatalog() {
   }
 }
 
-function showViewer(kit) {
+async function showViewer(kit) {
   document.title = kit.title + ' ｜ pulamo プラモデル図鑑'
   $('meta[name=description]').content = kit.description
   document.body.classList.add(kit.slug)
   const models = $('#models')
   models.hidden = $('nav').hidden = $('#parts').hidden = false
-  kits.forEach((item, index) => models.add(new Option(number(index) + '　' + item.model, item.id)))
-  models.value = kit.id
+  const compactMenu = matchMedia('(max-width: 600px)')
+  const fillModels = () => {
+    models.length = 1
+    kits.forEach((item, index) => {
+      const prefix = compactMenu.matches ? '' : number(index) + '　'
+      models.add(new Option(prefix + item.model, item.id))
+    })
+    models.value = kit.id
+  }
+  fillModels()
+  compactMenu.addEventListener('change', fillModels)
   models.onchange = () => {
     const url = new URL(location.href)
     if (models.value) url.searchParams.set('kit', models.value)
@@ -103,14 +86,22 @@ function showViewer(kit) {
     img.src = kit.box
     img.alt = kit.maker + ' ' + kit.title + 'のパッケージ'
   })
-  import('./main.js').catch((error) => {
+  try {
+    const load = loaders[`./kits/${kit.id}/index.js`]
+    if (load) {
+      variant = await load()
+      describe(kit, variant.info)
+      document.body.classList.toggle('many-steps', variant.steps.length > 18)
+    }
+    await import('./main.js')
+  } catch (error) {
     console.error(error)
     $('#loading').textContent = 'モデルを読み込めませんでした。ページを再読み込みしてください。'
-  })
+  }
 }
 
 const id = new URL(location.href).searchParams.get('kit')
-const selected = kits.find((kit) => kit.id === id)
+const selected = kits.find((kit) => kit.id === id?.replace(/^HA(?=40123$)/i, ''))
 document.body.append($(selected ? '#viewer' : '#catalog').content)
 document.querySelectorAll('[data-icon]').forEach((el) => (el.outerHTML = icon(el.dataset.icon)))
 if (selected) showViewer(selected)
