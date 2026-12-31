@@ -75,10 +75,9 @@ export function badge(word, color) {
   return print(1024, 184, (c, w, h) => stamp(c, word, w / 2, h / 2, w - 4, h - 4, color))
 }
 export function noseMark() {
-  // ⑫ はルームミラーで読める鏡文字。白抜きの字の下と右に赤い影だけが残る。
   return print(1536, 288, (c, w, h) => {
-    stamp(c, 'TURBO', w / 2 + 13, h / 2 + 17, 1490, 232, '#f2230e', -1)
-    stamp(c, 'TURBO', w / 2 - 13, h / 2 - 17, 1490, 232, '#fffdf5', -1)
+    stamp(c, 'TURBO', w / 2 - 13, h / 2 + 17, 1490, 232, '#f2230e')
+    stamp(c, 'TURBO', w / 2 + 13, h / 2 - 17, 1490, 232, '#fffdf5')
   })
 }
 export function sideBadge(c, x, y, side) {
